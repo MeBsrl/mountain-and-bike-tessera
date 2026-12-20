@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f97316">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Tessera M&B">
+<title>Tessera punti — Mountain and Bike</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;background:#fff7ed;color:#171717}
+.wrap{max-width:480px;margin:auto;padding:16px 16px 40px}
+header{text-align:center;padding:10px 0 4px}
+header img{width:min(300px,80vw);height:auto;border-radius:14px}
+h1{font-size:21px;letter-spacing:2px;margin:12px 0 2px;color:#ea580c}
+.sub{color:#57534e;margin:0;font-size:15px}
+.card{background:#fff;border:2px solid #fed7aa;border-radius:22px;padding:20px;margin-top:16px;box-shadow:0 4px 18px #f9731622;text-align:center}
+.name{font-size:26px;font-weight:800;margin:0}
+.balance{font-size:64px;font-weight:900;color:#f97316;line-height:1.05;margin:8px 0 0}
+.balance-label{color:#57534e;font-weight:600}
+.bar{height:16px;background:#ffedd5;border-radius:99px;overflow:hidden;margin:16px 0 8px}
+.bar i{display:block;height:100%;background:#f97316;width:0;transition:width .5s}
+.voucher{font-weight:700}
+.expiry{color:#57534e;font-size:14px;margin-top:6px}
+.barcode{background:#fff;border:1px solid #e7e5e4;border-radius:16px;padding:16px 8px 10px;margin-top:18px}
+.barcode svg{width:100%;max-width:360px;height:auto}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px;letter-spacing:4px;font-weight:700;margin-top:6px}
+.show{color:#44403c;font-weight:600;margin:12px 0 0}
+.updated{color:#78716c;font-size:13px;margin-top:10px}
+button{font-size:17px;font-weight:800;border:0;border-radius:14px;padding:15px 20px;cursor:pointer;width:100%}
+.orange{background:#f97316;color:#fff}.grey{background:#e7e5e4;color:#171717}
+.hidden{display:none!important}
+.install{background:#111;color:#fff;border-radius:22px;padding:20px;margin-top:16px}
+.install h2{margin:0 0 8px;font-size:20px}
+.install ol{margin:8px 0;padding-left:22px;line-height:1.65}
+.install p{line-height:1.55;color:#e7e5e4}
+.demo{background:#fef9c3;border:2px solid #facc15;border-radius:14px;padding:10px;font-weight:800;text-align:center;margin-top:14px}
+.error{background:#fef2f2;border:2px solid #fecaca;color:#b91c1c;border-radius:16px;padding:16px;margin-top:16px;line-height:1.55;font-weight:600}
+.rules{color:#57534e;font-size:14px;line-height:1.6;text-align:center;margin-top:18px}
+footer{text-align:center;color:#a8a29e;font-size:13px;margin-top:22px;line-height:1.6}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header>
+<img src="icons/logo-wide.png" alt="Mountain and Bike">
+<h1>TESSERA PUNTI</h1>
+<p class="sub">Riva del Garda · Rovereto</p>
+</header>
+
+<div class="demo hidden" id="demoBox">ANTEPRIMA DEMO — dati di prova, non è una tessera vera</div>
+<div class="error hidden" id="errorBox" role="alert"></div>
+
+<section class="card" id="cardBox">
+<p class="name" id="cName">La tua tessera</p>
+<div class="balance" id="cBalance">–</div>
+<div class="balance-label">punti validi</div>
+<div class="bar"><i id="progress"></i></div>
+<div class="voucher" id="cVoucher"></div>
+<div class="expiry" id="cExpiry"></div>
+<div class="barcode"><div id="barcode"></div><div class="code" id="cCode">MB-000000</div></div>
+<p class="show">Mostra questa schermata in cassa</p>
+<p class="updated" id="updated"></p>
+<button class="grey" id="refreshBtn" type="button">Aggiorna saldo</button>
+</section>
+
+<section class="install hidden" id="installBox">
+<h2>Mettila sulla schermata Home 📲</h2>
+<p>Così la trovi al volo in negozio, come una app, con il saldo sempre aggiornato.</p>
+<button class="orange hidden" id="installBtn" type="button">Aggiungi alla schermata Home</button>
+<ol id="installSteps"></ol>
+<p><b>Importante:</b> aggiungila da questa pagina, senza chiuderla. Il link che hai ricevuto è personale: non inoltrarlo ad altri.</p>
+</section>
+
+<p class="rules">1 € = 1 punto · 500 punti = buono 10 €<br>I punti valgono 12 mesi dall'acquisto.</p>
+<footer>Mountain and Bike · www.mountain-and-bike.it</footer>
+</main>
+
+<script src="config.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const STORE_KEY='mb-tessera-cliente-v1';
+const CODE39={'0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw','5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn','A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn','F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn','K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn','P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn','U':'wwnnnnnnw','V':'nwwnnnnnw','W':'wwwnnnnnn','X':'nwnnwnnnw','Y':'wwnnwnnnn','Z':'nwwnwnnnn','-':'nwnnnnwnw','*':'nwnnwnwnn'};
+function barcodeSVG(text){
+  const full='*'+String(text).toUpperCase()+'*';let x=0,bars='';
+  for(const ch of full){const p=CODE39[ch];if(!p)continue;
+    for(let i=0;i<p.length;i++){const w=p[i]==='w'?3:1;
+      if(i%2===0)bars+='<rect x="'+x+'" y="0" width="'+w+'" height="80" fill="#111"/>';x+=w;}
+    x+=1;}
+  // quiet zone laterale per la pistola barcode
+  return '<svg viewBox="-10 0 '+(x+20)+' 80" role="img" aria-label="Barcode '+text+'">'+bars+'</svg>';
+}
+function params(){
+  const out={};
+  const raw=(location.hash||'').replace(/^#/,'')+'&'+(location.search||'').replace(/^\?/,'');
+  raw.split('&').forEach(kv=>{const i=kv.indexOf('=');if(i>0)out[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));});
+  return out;
+}
+function loadStored(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||'{}')}catch(e){return{}}}
+function saveStored(v){try{localStorage.setItem(STORE_KEY,JSON.stringify(v))}catch(e){}}
+const p=params(), stored=loadStored();
+const demo=p.demo==='1';
+const code=(p.c||stored.code||'').toUpperCase();
+const cardToken=p.t||stored.cardToken||'';
+if(code&&cardToken)saveStored({code:code,cardToken:cardToken,last:stored.last||null});
+function fmtDate(v){return v?new Date(v).toLocaleDateString('it-IT'):''}
+function render(card,offline){
+  $('cName').textContent=card.firstName?('Ciao '+card.firstName+'!'):'La tua tessera';
+  $('cBalance').textContent=card.balance;
+  $('cCode').textContent=card.code;
+  $('barcode').innerHTML=barcodeSVG(card.code);
+  $('progress').style.width=Math.min(100,card.balance/500*100)+'%';
+  $('cVoucher').textContent=card.voucherAvailable?'🎟️ Hai un buono da 10 € disponibile!':
+    'Ti mancano '+card.pointsToVoucher+' punti al buono da 10 €';
+  $('cExpiry').textContent=card.nextExpiry?
+    ('Prossima scadenza: '+card.expiringPoints+' punti il '+fmtDate(card.nextExpiry)):'';
+  const when=card.updatedAt?new Date(card.updatedAt).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+  $('updated').textContent=offline?('Sei offline: saldo aggiornato al '+when):('Saldo aggiornato: '+when);
+}
+function showError(t){$('errorBox').textContent=t;$('errorBox').classList.remove('hidden')}
+async function refresh(){
+  if(demo){
+    $('demoBox').classList.remove('hidden');
+    render({code:'MB-000001',firstName:'Tania',balance:210,voucherAvailable:false,
+      pointsToVoucher:290,nextExpiry:'2027-12-18',expiringPoints:50,updatedAt:new Date().toISOString()});
+    return;
+  }
+  if(!/^MB-\d{6}$/.test(code)||!cardToken){
+    $('cardBox').classList.add('hidden');
+    showError('Questo link non contiene la tua tessera personale. Apri il link ricevuto su WhatsApp dal negozio, oppure chiedi in cassa di reinviartelo.');
+    return;
+  }
+  // Barcode subito visibile anche prima della risposta / offline.
+  $('cCode').textContent=code;$('barcode').innerHTML=barcodeSVG(code);
+  const last=loadStored().last;
+  if(last&&last.code===code)render(last,true);
+  const endpoint=(window.MB_CARD_CONFIG&&window.MB_CARD_CONFIG.endpoint||'').trim();
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(endpoint)){
+    showError('Pagina in preparazione: il negozio deve completare il collegamento. In cassa il barcode qui sopra funziona già.');
+    return;
+  }
+  try{
+    const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({action:'card',code:code,cardToken:cardToken}),redirect:'follow'});
+    const out=await res.json();
+    if(!out.ok)throw new Error(out.error||'Errore sconosciuto.');
+    render(out.card,false);
+    const s=loadStored();s.last=out.card;saveStored(s);
+    $('errorBox').classList.add('hidden');
+  }catch(e){
+    if(!last||last.code!==code)showError(e.message||'Collegamento non riuscito. Riprova tra poco: in cassa basta mostrare il codice '+code+'.');
+    else $('updated').textContent+=' · aggiornamento non riuscito, riprova';
+  }
+}
+$('refreshBtn').onclick=refresh;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+
+// === Aggiungi a Home ===
+const standalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredPrompt=e;
+  if(!standalone){$('installBox').classList.remove('hidden');$('installBtn').classList.remove('hidden');}
+});
+$('installBtn').onclick=async()=>{
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  const choice=await deferredPrompt.userChoice;
+  if(choice.outcome==='accepted')$('installBox').classList.add('hidden');
+  deferredPrompt=null;
+};
+if(!standalone){
+  $('installBox').classList.remove('hidden');
+  $('installSteps').innerHTML=isIOS
+    ? '<li>Tocca il pulsante <b>Condividi</b> in basso (quadrato con freccia in su). Se sei dentro WhatsApp, prima apri il link in <b>Safari</b>.</li>'+
+      '<li>Scorri e tocca <b>Aggiungi alla schermata Home</b>.</li>'+
+      '<li>Tocca <b>Aggiungi</b>: l’icona “Tessera M&B” resta sulla Home.</li>'
+    : '<li>Tocca il menu <b>⋮</b> del browser in alto a destra. Se sei dentro WhatsApp, prima apri il link in <b>Chrome</b>.</li>'+
+      '<li>Tocca <b>Installa app</b> oppure <b>Aggiungi a schermata Home</b>.</li>'+
+      '<li>Conferma: l’icona “Tessera M&B” resta sulla Home.</li>';
+}
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+refresh();
+</script>
+</body>
+</html>

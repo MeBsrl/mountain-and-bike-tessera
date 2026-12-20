@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cassa Tessera Punti — Mountain and Bike</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f5f5f4;color:#171717}
+.wrap{max-width:980px;margin:auto;padding:18px}header{background:#111;color:#fff;border-radius:18px;padding:20px}
+header h1{margin:0;font-size:28px}header p{margin:6px 0 0;color:#fdba74}.card{background:#fff;border-radius:18px;padding:20px;margin-top:16px;box-shadow:0 2px 12px #0001}
+label{font-weight:700;display:block;margin:12px 0 6px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+input,select{font-size:18px;padding:13px;border:2px solid #d6d3d1;border-radius:12px;flex:1;min-width:170px;background:#fff}
+input:focus,select:focus{outline:none;border-color:#f97316}button{font-size:17px;font-weight:700;border:0;border-radius:12px;padding:14px 18px;cursor:pointer}
+.orange{background:#f97316;color:#fff}.black{background:#111;color:#fff}.green{background:#16a34a;color:#fff}.grey{background:#e7e5e4}.red{background:#fee2e2;color:#b91c1c}
+button:disabled{opacity:.45;cursor:not-allowed}.hint{color:#666;line-height:1.45;font-size:14px}.warn{background:#fff7ed;border:2px solid #fdba74;border-radius:12px;padding:12px;line-height:1.5}
+#msg{font-weight:700;min-height:24px;margin-top:12px}.ok{color:#15803d}.err{color:#dc2626}.hidden{display:none!important}
+.cust{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.cust h2{font-size:30px;margin:0}.meta{color:#555;line-height:1.55;margin-top:5px}
+.balance{text-align:right}.balance b{font-size:50px;color:#f97316;line-height:1}.bar{height:16px;background:#eee;border-radius:99px;overflow:hidden;margin:14px 0 6px}.bar i{display:block;height:100%;background:#f97316;width:0}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.actions button{padding:20px}.result{border:1px solid #e7e5e4;border-radius:12px;padding:13px;margin-top:9px;cursor:pointer}.result:hover{border-color:#f97316;background:#fff7ed}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:9px;border-bottom:1px solid #eee}.pos{color:#15803d;font-weight:700}.neg{color:#dc2626;font-weight:700}
+details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.check{display:flex;align-items:center;gap:10px;font-weight:400}.check input{flex:none;min-width:0;width:22px;height:22px}
+.barcode{text-align:center;border:1px solid #ddd;border-radius:12px;padding:14px;margin-top:14px}.barcode .code{font-family:monospace;letter-spacing:3px;font-size:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.sendbox{background:#fff7ed;border:2px solid #fdba74;border-radius:16px;padding:16px;margin-top:16px}.sendgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.wa{background:#22c55e;color:#fff}.mail{background:#2563eb;color:#fff}.qrwrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:12px}.qrwrap svg{background:#fff;border:1px solid #ddd;border-radius:12px;padding:8px}dialog{border:0;border-radius:20px;padding:24px;max-width:92vw;text-align:center}dialog::backdrop{background:#000a}@media(max-width:680px){.sendgrid{grid-template-columns:1fr}}@media(max-width:680px){.actions,.grid{grid-template-columns:1fr}.balance{text-align:left}}
+@media print{body{background:#fff}.wrap>*{display:none}#print{display:block!important}.card{box-shadow:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<header><h1>Tessera Punti — Cassa</h1><p>Mountain and Bike · 1 € = 1 punto · 500 punti = buono 10 €</p></header>
+
+<section class="card" id="setupCard">
+<h2>Collegamento cassa</h2>
+<div class="warn"><b>Prima volta:</b> incolla URL Apps Script e token segreto. Restano solo in questo browser cassa. Non inviarli ai clienti e non pubblicare il file configurato.</div>
+<label for="endpoint">URL Web App Apps Script</label><input id="endpoint" value="https://script.google.com/macros/s/AKfycbyUqdeXJEDdpVrYZPhPReYDolVyW41fvSNm7reb36TvtuQbfMoE2uWo4ALMmkMd6CQ8/exec" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+<label for="token">Token segreto cassa</label><input id="token" type="password" autocomplete="off">
+<label for="pwaUrl">URL pagina tessera cliente (icona Home)</label><input id="pwaUrl" placeholder="https://mountain-and-bike.it/tessera/" autocomplete="off">
+<p class="hint">Indirizzo pubblico dove è caricata la pagina tessera cliente. Serve per creare il link personale da inviare su WhatsApp. Lascialo vuoto finché la pagina non è online.</p>
+<div class="grid"><div><label for="shop">Negozio</label><select id="shop"><option>Rovereto</option><option>Riva del Garda</option></select></div>
+<div><label for="operator">Operatore</label><input id="operator" placeholder="Nome dipendente"></div></div>
+<p><button class="black" id="saveSetup">Salva e verifica collegamento</button></p>
+<p class="hint" id="setupStatus"></p>
+</section>
+
+<section class="card">
+<h2>Apri cliente</h2>
+<p class="hint">Lettore barcode: spara la tessera, il cliente si apre e il cursore va da solo sull'importo: scrivi la spesa e premi Invio per caricare i punti. Puoi anche cercare codice, cellulare o nome.</p>
+<div class="row"><input id="query" placeholder="MB-000001 oppure 3331234567 oppure Mario Rossi" autocomplete="off" autofocus>
+<button class="orange" id="searchBtn">Cerca</button><button class="grey hidden" id="cameraBtn">Fotocamera</button></div>
+<div id="results"></div><div id="msg" role="status"></div>
+<video id="video" class="hidden" style="width:100%;max-height:320px;margin-top:12px;border-radius:12px" playsinline></video>
+</section>
+
+<section class="card hidden" id="customerCard">
+<div class="cust"><div><h2 id="cName"></h2><div class="meta" id="cMeta"></div></div>
+<div class="balance"><b id="cBalance">0</b><div>punti validi</div><div class="meta" id="cVoucher"></div></div></div>
+<div class="bar"><i id="progress"></i></div><div class="hint" id="expiry"></div>
+<div class="barcode"><div id="barcode"></div><div class="code" id="cCode"></div></div>
+
+<label for="amount">Importo acquisto (€)</label>
+<div class="row"><input id="amount" inputmode="decimal" placeholder="Es. 80,90"><button class="orange" id="addBtn">Aggiungi punti</button></div>
+<p class="hint" id="pointsPreview"></p>
+<div class="actions"><button class="green" id="redeemBtn">Usa buono 500 = 10 €</button><button class="grey" id="printBtn">Stampa tessera</button></div>
+<div class="sendbox" id="sendBox">
+<h3 style="margin:0">Invia tessera al cliente</h3>
+<p class="hint"><b>Via consigliata:</b> <b>WhatsApp: link tessera + icona Home</b> — il cliente riceve il suo link personale, lo apre e aggiunge l'icona “Tessera M&amp;B” alla schermata Home: barcode e saldo aggiornato sempre al volo, niente immagine da cercare in Galleria. L'immagine PNG resta come alternativa.</p>
+<p class="hint" id="linkStatus"></p>
+<div class="qrwrap"><div id="qr"></div><div style="flex:1;min-width:220px"><b>QR pagina tessera personale</b><p class="hint" id="qrHint">Il cliente lo inquadra con la fotocamera: si apre la sua pagina tessera e da lì aggiunge l'icona alla Home. Mostralo solo al cliente proprietario: il link è personale come una chiave.</p><button class="grey" id="qrBigBtn">Mostra QR grande</button></div></div>
+<div class="sendgrid">
+<button class="wa" id="whatsLinkBtn">WhatsApp: link tessera + icona Home</button>
+<button class="black" id="copyLinkBtn">Copia link personale</button>
+<button class="orange" id="shareBtn">Condividi immagine tessera</button>
+<button class="black" id="downloadBtn">Scarica immagine PNG</button>
+<button class="wa" id="whatsBtn">WhatsApp: testo + immagine</button>
+<button class="mail" id="mailBtn">E-mail: testo pronto</button>
+</div>
+<p class="hint"><b>Icona Home cliente:</b> iPhone (Safari): Condividi → Aggiungi alla schermata Home. Android (Chrome): menu ⋮ → Installa app / Aggiungi a schermata Home. Le istruzioni sono già nel messaggio WhatsApp e nella pagina stessa. Se il cliente perde il telefono o inoltra il link, in negozio si revoca il vecchio link (colonna M del foglio Clienti +1) e se ne invia uno nuovo.</p>
+</div>
+
+<details open><summary>Saldo e storico</summary><div id="history"></div></details>
+</section>
+
+<section class="card">
+<details><summary>Nuovo cliente</summary>
+<p class="hint">Crea la tessera solo dopo modulo firmato. Bonus benvenuto: 50 punti. Scrivi il codice generato sul modulo archiviato.</p>
+<div class="grid">
+<div><label>Nome e cognome</label><input id="nName" autocomplete="off"></div>
+<div><label>Cellulare WhatsApp</label><input id="nPhone" inputmode="tel" autocomplete="off"></div>
+<div><label>E-mail</label><input id="nEmail" inputmode="email" autocomplete="off"></div>
+<div><label>Compleanno gg/mm</label><input id="nBirthday" placeholder="14/02" autocomplete="off"></div>
+</div>
+<label class="check"><input type="checkbox" id="nConsent"> Modulo tessera e consenso firmati</label>
+<label class="check"><input type="checkbox" id="nBonus" checked> Aggiungi bonus benvenuto 50 punti</label>
+<p><button class="black" id="createBtn">Crea tessera</button></p>
+</details>
+</section>
+<section class="card hidden" id="print"></section>
+<dialog id="qrDialog"><h2>La tua tessera punti</h2><div id="qrLarge"></div><p id="qrCodeText" style="font-family:monospace;font-size:22px;letter-spacing:2px"></p><p class="hint">Inquadra il QR con la fotocamera: si apre la tua pagina tessera. Poi aggiungi l'icona alla schermata Home come spiegato nella pagina.</p><button class="black" id="qrClose">Chiudi</button></dialog>
+</main>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const SETTINGS_KEY='mb-tessera-cassa-settings-v1';
+let customer=null, busy=false, pending={};
+const CODE39={'0':'nnnwwnwnn','1':'wnnwnnnnw','2':'nnwwnnnnw','3':'wnwwnnnnn','4':'nnnwwnnnw','5':'wnnwwnnnn','6':'nnwwwnnnn','7':'nnnwnnwnw','8':'wnnwnnwnn','9':'nnwwnnwnn','A':'wnnnnwnnw','B':'nnwnnwnnw','C':'wnwnnwnnn','D':'nnnnwwnnw','E':'wnnnwwnnn','F':'nnwnwwnnn','G':'nnnnnwwnw','H':'wnnnnwwnn','I':'nnwnnwwnn','J':'nnnnwwwnn','K':'wnnnnnnww','L':'nnwnnnnww','M':'wnwnnnnwn','N':'nnnnwnnww','O':'wnnnwnnwn','P':'nnwnwnnwn','Q':'nnnnnnwww','R':'wnnnnnwwn','S':'nnwnnnwwn','T':'nnnnwnwwn','U':'wwnnnnnnw','V':'nwwnnnnnw','W':'wwwnnnnnn','X':'nwnnwnnnw','Y':'wwnnwnnnn','Z':'nwwnwnnnn','-':'nwnnnnwnw','*':'nwnnwnwnn'};
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function msg(t,ok=true){$('msg').textContent=t;$('msg').className=ok?'ok':'err'}
+function settings(){return{endpoint:$('endpoint').value.trim(),token:$('token').value.trim(),pwaUrl:$('pwaUrl').value.trim(),shop:$('shop').value,operator:$('operator').value.trim()}}
+function saveSettings(){localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings()))}
+function loadSettings(){try{const s=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}');if(s.endpoint)$('endpoint').value=s.endpoint;if(s.token)$('token').value=s.token;if(s.pwaUrl)$('pwaUrl').value=s.pwaUrl;if(s.shop)$('shop').value=s.shop;if(s.operator)$('operator').value=s.operator}catch(e){}}
+function requestId(){return crypto.randomUUID?crypto.randomUUID():'req-'+Date.now()+'-'+Math.random().toString(16).slice(2)}
+async function api(action,data={}){
+  const s=settings();
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(s.endpoint))throw new Error('URL Apps Script mancante o non valido.');
+  if(s.token.length<24)throw new Error('Token segreto mancante o troppo corto.');
+  if(['add','redeem','create'].includes(action)&&(!s.shop||!s.operator))throw new Error('Seleziona negozio e operatore.');
+  const res=await fetch(s.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:s.token,shop:s.shop,operator:s.operator,...data}),redirect:'follow'});
+  if(!res.ok)throw new Error('Collegamento non riuscito ('+res.status+').');
+  const out=await res.json();
+  if(!out.ok)throw new Error(out.error||'Errore sconosciuto.');
+  return out;
+}
+async function run(fn){
+  if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{await fn()}catch(e){msg(e.message||String(e),false)}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);updateRedeem();(customer?$('amount'):$('query')).focus()}
+}
+function barcodeSVG(text){
+  const full='*'+String(text).toUpperCase()+'*';let x=0,bars='';
+  for(const ch of full){const p=CODE39[ch];if(!p)continue;for(let i=0;i<p.length;i++){const w=p[i]==='w'?3:1;if(i%2===0)bars+=`<rect x="${x}" y="0" width="${w}" height="72" fill="#111"/>`;x+=w}x+=1}
+  return `<svg viewBox="0 0 ${x} 72" width="330" height="72" role="img" aria-label="Barcode ${esc(text)}">${bars}</svg>`;
+}
+
+// === QR locale (byte mode, ECC M, versioni 1-6): nessun servizio esterno, nessun dato sensibile ===
+const QR_M={1:{total:26,ecc:10,blocks:1,align:[],rem:0},2:{total:44,ecc:16,blocks:1,align:[6,18],rem:7},3:{total:70,ecc:26,blocks:1,align:[6,22],rem:7},4:{total:100,ecc:18,blocks:2,align:[6,26],rem:7},5:{total:134,ecc:24,blocks:2,align:[6,30],rem:7},6:{total:172,ecc:16,blocks:4,align:[6,34],rem:7}};
+const GF_EXP=new Array(512),GF_LOG=new Array(256);{let x=1;for(let i=0;i<255;i++){GF_EXP[i]=x;GF_LOG[x]=i;x<<=1;if(x&0x100)x^=0x11d}for(let i=255;i<512;i++)GF_EXP[i]=GF_EXP[i-255]}
+function gfMul(a,b){return a&&b?GF_EXP[GF_LOG[a]+GF_LOG[b]]:0}
+function rsDivisor(deg){const r=Array(deg).fill(0);r[deg-1]=1;let root=1;for(let i=0;i<deg;i++){for(let j=0;j<r.length;j++){r[j]=gfMul(r[j],root);if(j+1<r.length)r[j]^=r[j+1]}root=gfMul(root,2)}return r}
+function rsRemainder(data,div){const r=Array(div.length).fill(0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>r[i]^=gfMul(c,f))}return r}
+function qrPayload(code,link){return link||('Mountain and Bike\nTessera punti: '+String(code).toUpperCase()+'\nMostra QR o codice in cassa.')}
+function personalLink(){
+  if(!customer||!customer.cardToken)return '';
+  let base=($('pwaUrl').value||'').trim();
+  if(!base&&location.protocol==='https:')base=new URL('../tessera/',location.href).href;
+  if(!/^https:\/\/[^\s]+$/.test(base))return '';
+  if(!base.endsWith('/'))base+='/';
+  return base+'#c='+customer.code+'&t='+customer.cardToken;
+}
+function linkMessage(){
+  const link=personalLink();if(!link)return '';
+  return 'Ciao '+firstName(customer.name)+', ecco la tua tessera punti Mountain and Bike:\n'+link+
+  '\n\nAprila e mettila sulla schermata Home, così la trovi al volo in negozio con barcode e saldo aggiornato:'+
+  '\n• iPhone: apri il link in Safari, tocca Condividi, poi “Aggiungi alla schermata Home”.'+
+  '\n• Android: apri il link in Chrome, tocca il menu ⋮, poi “Installa app” o “Aggiungi a schermata Home”.'+
+  '\n\nCodice tessera: '+customer.code+' · 1 euro = 1 punto, 500 punti = buono 10 euro.'+
+  '\nIl link è personale: non inoltrarlo ad altri. Grazie!';
+}
+function qrMatrix(text){
+  const bytes=[...new TextEncoder().encode(text)];let ver=0,spec=null,dataCap=0;
+  for(let v=1;v<=6;v++){const sp=QR_M[v],cap=sp.total-sp.ecc*sp.blocks;if(bytes.length<=cap-2){ver=v;spec=sp;dataCap=cap;break}}
+  if(!ver)throw new Error('Testo QR troppo lungo.');
+  const bits=[];const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>>i)&1)};
+  push(0b0100,4);push(bytes.length,8);bytes.forEach(b=>push(b,8));
+  push(0,Math.min(4,dataCap*8-bits.length));while(bits.length%8)bits.push(0);
+  const data=[];for(let i=0;i<bits.length;i+=8)data.push(parseInt(bits.slice(i,i+8).join(''),2));
+  for(let pad=0xec;data.length<dataCap;pad^=0xec^0x11)data.push(pad);
+  const per=dataCap/spec.blocks,blocks=[],div=rsDivisor(spec.ecc);
+  for(let i=0;i<spec.blocks;i++){const d=data.slice(i*per,(i+1)*per);blocks.push({d,e:rsRemainder(d,div)})}
+  const codewords=[];for(let i=0;i<per;i++)blocks.forEach(b=>codewords.push(b.d[i]));
+  for(let i=0;i<spec.ecc;i++)blocks.forEach(b=>codewords.push(b.e[i]));
+  const size=ver*4+17,m=Array.from({length:size},()=>Array(size).fill(null));
+  const set=(x,y,v)=>{if(x>=0&&x<size&&y>=0&&y<size)m[y][x]=v};
+  const finder=(cx,cy)=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy));set(cx+dx,cy+dy,d!==2&&d!==4)}};
+  finder(3,3);finder(size-4,3);finder(3,size-4);
+  for(let i=0;i<size;i++){if(m[6][i]===null)set(i,6,i%2===0);if(m[i][6]===null)set(6,i,i%2===0)}
+  for(const cy of spec.align)for(const cx of spec.align){
+    if((cx<9&&cy<9)||(cx>size-10&&cy<9)||(cx<9&&cy>size-10))continue;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(cx+dx,cy+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);
+  }
+  // Riserva aree formato.
+  for(let i=0;i<9;i++){if(m[8][i]===null)set(i,8,false);if(m[i][8]===null)set(8,i,false)}
+  for(let i=0;i<8;i++){if(m[8][size-1-i]===null)set(size-1-i,8,false);if(m[size-1-i][8]===null)set(8,size-1-i,false)}
+  set(8,size-8,true);
+  const allBits=[];codewords.forEach(b=>{for(let i=7;i>=0;i--)allBits.push((b>>>i)&1)});for(let i=0;i<spec.rem;i++)allBits.push(0);
+  const mask=2;let bi=0;
+  for(let right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){
+      const x=right-j,y=((right+1)&2)===0?size-1-vert:vert;
+      if(m[y][x]===null){let bit=bi<allBits.length?allBits[bi++]:0;if(x%3===0)bit^=1;m[y][x]=!!bit}
+    }
+  }
+  // Formato ECC M (00), maschera 2, BCH + maschera formato standard.
+  let fmt=(0<<3)|mask,rem=fmt;for(let i=0;i<10;i++)rem=(rem<<1)^(((rem>>>9)&1)*0x537);
+  const fmtBits=((fmt<<10)|(rem&0x3ff))^0x5412;
+  const fbit=i=>((fmtBits>>>i)&1)===1;
+  for(let i=0;i<=5;i++)set(8,i,fbit(i));set(8,7,fbit(6));set(8,8,fbit(7));set(7,8,fbit(8));
+  for(let i=9;i<15;i++)set(14-i,8,fbit(i));
+  for(let i=0;i<8;i++)set(size-1-i,8,fbit(i));
+  for(let i=8;i<15;i++)set(8,size-15+i,fbit(i));set(8,size-8,true);
+  return m;
+}
+function qrSVG(text,px=190){
+  const m=qrMatrix(text),n=m.length,q=4;let rects='';
+  m.forEach((row,y)=>row.forEach((v,x)=>{if(v)rects+=`<rect x="${x+q}" y="${y+q}" width="1" height="1"/>`}));
+  return `<svg viewBox="0 0 ${n+2*q} ${n+2*q}" width="${px}" height="${px}" role="img" aria-label="QR tessera punti" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><g fill="#111">${rects}</g></svg>`;
+}
+// === Fine QR locale ===
+
+function fmtDate(v){return v?new Date(v).toLocaleDateString('it-IT'):''}
+function updateRedeem(){$('redeemBtn').disabled=!customer||customer.balance<500||busy}
+function showCustomer(c){
+  customer=c;$('customerCard').classList.remove('hidden');
+  $('cName').textContent=c.name;$('cCode').textContent=c.code;$('barcode').innerHTML=barcodeSVG(c.code);
+  const link=personalLink();
+  try{$('qr').innerHTML=qrSVG(qrPayload(c.code,link),170);$('qrLarge').innerHTML=qrSVG(qrPayload(c.code,link),320)}
+  catch(e){$('qr').innerHTML=qrSVG(qrPayload(c.code),170);$('qrLarge').innerHTML=qrSVG(qrPayload(c.code),320)}
+  $('qrCodeText').textContent=c.code;
+  $('linkStatus').innerHTML=link?'<b>Link personale pronto</b> per WhatsApp e QR (icona Home con saldo aggiornato).':
+    (c.cardToken?'Per il link personale inserisci sopra l’URL della pagina tessera cliente e premi “Salva e verifica collegamento”.':
+    'Link personale non disponibile: aggiorna Apps Script alla v3 e imposta il segreto MB_CARD_SECRET (guida pagina tessera cliente).');
+  $('qrHint').textContent=link?'Il cliente lo inquadra con la fotocamera: si apre la sua pagina tessera personale e da lì aggiunge l’icona alla Home. Mostralo solo al cliente proprietario: il link è personale come una chiave.':
+    'QR con solo negozio e codice tessera: il cliente fa uno screenshot o salva l’immagine ricevuta. Con la pagina cliente attiva, questo QR aprirà direttamente la sua tessera.';
+  $('cMeta').innerHTML=`${esc(c.code)} · ${esc(c.phone||'')}${c.email?' · '+esc(c.email):''}<br>Iscritto a ${esc(c.shop||'—')}${c.joinedAt?' il '+fmtDate(c.joinedAt):''}`;
+  $('cBalance').textContent=c.balance;
+  $('cVoucher').textContent=c.voucherAvailable?'Buono 10 € disponibile':`Mancano ${c.pointsToVoucher} punti al buono`;
+  $('progress').style.width=Math.min(100,c.balance/500*100)+'%';
+  $('expiry').textContent=c.nextExpiry?`Prossima scadenza: ${c.expiringPoints} punti il ${fmtDate(c.nextExpiry)}.`:'Nessun punto in scadenza.';
+  $('history').innerHTML=c.history&&c.history.length?`<table><thead><tr><th>Data</th><th>Tipo</th><th>Importo</th><th>Punti</th><th>Negozio</th></tr></thead><tbody>${c.history.map(h=>`<tr><td>${fmtDate(h.date)}</td><td>${esc(h.type)}</td><td>${h.amount?Number(h.amount).toLocaleString('it-IT',{style:'currency',currency:'EUR'}):'—'}</td><td class="${h.points>0?'pos':'neg'}">${h.points>0?'+':''}${h.points}</td><td>${esc(h.shop||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">Nessun movimento.</p>';
+  updateRedeem();previewPoints();
+}
+async function openCustomer(code){const out=await api('get',{code});showCustomer(out.customer);msg('Cliente aperto: '+out.customer.name)}
+async function search(){
+  let q=$('query').value.trim();const codeMatch=q.toUpperCase().match(/MB-\d{4,}/);if(codeMatch)q=codeMatch[0];if(q.length<3)throw new Error('Scansiona il barcode o inserisci almeno 3 caratteri.');
+  const out=await api('search',{query:q});const box=$('results');box.innerHTML='';
+  if(!out.results.length){msg('Nessun cliente trovato. Controlla codice/telefono o crea una nuova tessera.',false);return}
+  if(out.results.length===1){await openCustomer(out.results[0].code);return}
+  msg(out.results.length+' clienti trovati: scegli quello giusto.');
+  out.results.forEach(c=>{const d=document.createElement('div');d.className='result';d.innerHTML=`<b>${esc(c.name)}</b> · ${esc(c.code)} · ${esc(c.phone||'')}<br><span class="hint">Saldo ${c.balance} punti</span>`;d.onclick=()=>run(()=>openCustomer(c.code));box.appendChild(d)});
+}
+function amountValue(){return Number($('amount').value.replace(/\s/g,'').replace(',','.'))}
+function previewPoints(){const a=amountValue();$('pointsPreview').textContent=customer&&a>=1?`Verranno aggiunti ${Math.floor(a)} punti. Nuovo saldo previsto: ${customer.balance+Math.floor(a)}.`:'Punti calcolati sugli euro interi: 80,90 € = 80 punti.'}
+$('saveSetup').onclick=()=>run(async()=>{saveSettings();await api('ping');$('setupStatus').textContent='Collegamento verificato. Impostazioni salvate solo su questa cassa.';msg('Collegamento a Google Sheets verificato.')});
+$('searchBtn').onclick=()=>run(search);
+$('query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run(search)}});
+$('amount').addEventListener('input',previewPoints);
+$('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addBtn').click()}});
+$('addBtn').onclick=()=>run(async()=>{
+  if(!customer)throw new Error('Apri prima un cliente.');const amount=amountValue();
+  if(!(amount>=1))throw new Error('Inserisci un importo di almeno 1 €.');
+  const key='add:'+customer.code+':'+amount;pending[key] ||= requestId();
+  const out=await api('add',{code:customer.code,amount,requestId:pending[key]});delete pending[key];
+  showCustomer(out.customer);$('amount').value='';previewPoints();const op=out.customer.operation;msg(op&&op.duplicate?`Operazione già registrata: nessun doppio carico. Saldo: ${out.customer.balance}.`:`Aggiunti ${op?op.points:Math.floor(amount)} punti. Saldo: ${out.customer.balance}.`);
+});
+$('redeemBtn').onclick=()=>run(async()=>{
+  if(!customer||customer.balance<500)throw new Error('Buono non disponibile.');
+  if(!confirm(`Usare 500 punti di ${customer.name} per un buono da 10 €?`))return;
+  const key='redeem:'+customer.code;pending[key] ||= requestId();
+  const out=await api('redeem',{code:customer.code,requestId:pending[key]});delete pending[key];
+  showCustomer(out.customer);msg(out.customer.operation&&out.customer.operation.duplicate?`Riscatto già registrato: non applicare un secondo sconto. Saldo: ${out.customer.balance} punti.`:`Buono usato. Applica 10 € di sconto. Saldo residuo: ${out.customer.balance} punti.`);
+});
+$('createBtn').onclick=()=>run(async()=>{
+  const data={name:$('nName').value.trim(),phone:$('nPhone').value.trim(),email:$('nEmail').value.trim(),birthday:$('nBirthday').value.trim(),consent:$('nConsent').checked,welcomeBonus:$('nBonus').checked};
+  const key='create:'+data.phone.replace(/\D/g,'');pending[key] ||= requestId();
+  const out=await api('create',{...data,requestId:pending[key]});delete pending[key];
+  showCustomer(out.customer);msg(`Tessera creata: ${out.customer.code}. Scrivi il codice sul modulo firmato, poi premi “WhatsApp: link tessera + icona Home”.`);$('sendBox').scrollIntoView({behavior:'smooth',block:'center'});
+});
+
+function firstName(name){return String(name||'').trim().split(/\s+/)[0]||''}
+function cardMessage(){
+  if(!customer)return '';
+  const link=personalLink();
+  if(link)return linkMessage()+'\n\nTi allego anche l\'immagine della tessera come riserva.';
+  return `Ciao ${firstName(customer.name)}, ecco la tua tessera punti Mountain and Bike.\nCodice tessera: ${customer.code}\nSalva l'immagine in Foto/Preferiti e mostrala in cassa quando fai acquisti: 1 euro = 1 punto, 500 punti = buono 10 euro.\nIl saldo aggiornato te lo diciamo sempre in negozio. Grazie!`;
+}
+function waPhone(phone){
+  let d=String(phone||'').replace(/\D/g,'');
+  if(d.startsWith('00'))d=d.slice(2);
+  if(d.length===10&&d.startsWith('3'))d='39'+d;
+  return d;
+}
+function drawBarcodeCanvas(ctx,code,x,y,w,h){
+  const full='*'+String(code).toUpperCase()+'*';let units=0;
+  for(const ch of full){const p=CODE39[ch];if(!p)continue;for(const c of p)units+=c==='w'?3:1;units+=1}
+  const unit=w/units;let cx=x;ctx.fillStyle='#111';
+  for(const ch of full){const p=CODE39[ch];if(!p)continue;for(let i=0;i<p.length;i++){const bw=(p[i]==='w'?3:1)*unit;if(i%2===0)ctx.fillRect(cx,y,bw,h);cx+=bw}cx+=unit}
+}
+function drawQrCanvas(ctx,text,x,y,size){
+  const m=qrMatrix(text),n=m.length,q=4,cell=size/(n+2*q);
+  ctx.fillStyle='#fff';ctx.fillRect(x,y,size,size);ctx.fillStyle='#111';
+  m.forEach((row,yy)=>row.forEach((v,xx)=>{if(v)ctx.fillRect(x+(xx+q)*cell,y+(yy+q)*cell,Math.ceil(cell),Math.ceil(cell))}));
+}
+async function cardPngBlob(){
+  if(!customer)throw new Error('Apri prima un cliente.');
+  const cv=document.createElement('canvas');cv.width=1080;cv.height=1350;const ctx=cv.getContext('2d');
+  ctx.fillStyle='#fff7ed';ctx.fillRect(0,0,1080,1350);
+  ctx.fillStyle='#f97316';ctx.fillRect(0,0,1080,210);
+  ctx.fillStyle='#111';ctx.textAlign='center';ctx.font='bold 64px Arial';ctx.fillText('Mountain and Bike',540,105);
+  ctx.font='bold 42px Arial';ctx.fillText('TESSERA PUNTI',540,165);
+  ctx.fillStyle='#fff';ctx.strokeStyle='#fdba74';ctx.lineWidth=4;
+  ctx.beginPath();ctx.roundRect(70,260,940,790,36);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#111';ctx.font='bold 54px Arial';
+  const nm=customer.name.length>26?customer.name.slice(0,26):customer.name;ctx.fillText(nm,540,355);
+  ctx.font='34px Arial';ctx.fillStyle='#555';ctx.fillText('Mostra barcode o QR in cassa',540,410);
+  drawBarcodeCanvas(ctx,customer.code,170,455,740,170);
+  ctx.fillStyle='#111';ctx.font='bold 46px monospace';ctx.fillText(customer.code,540,690);
+  try{drawQrCanvas(ctx,qrPayload(customer.code,personalLink()),390,725,300)}catch(e){drawQrCanvas(ctx,qrPayload(customer.code),390,725,300)}
+  ctx.fillStyle='#111';ctx.font='bold 40px Arial';ctx.fillText(customer.balance+' punti alla consegna',540,1095);
+  ctx.font='32px Arial';ctx.fillStyle='#444';
+  ctx.fillText('1 euro = 1 punto · 500 punti = buono 10 euro',540,1165);
+  ctx.fillText('Salva in Foto / Preferiti',540,1225);
+  ctx.font='28px Arial';ctx.fillText('Saldo aggiornato sempre in negozio',540,1280);
+  return new Promise((resolve,reject)=>cv.toBlob(b=>b?resolve(b):reject(new Error('Immagine non creata.')),'image/png'));
+}
+function downloadBlob(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+$('downloadBtn').onclick=async()=>{try{const b=await cardPngBlob();downloadBlob(b,'tessera-punti-'+customer.code+'.png');msg('Immagine tessera scaricata: allegala a WhatsApp o e-mail.')}catch(e){msg(e.message,false)}};
+$('shareBtn').onclick=async()=>{
+  try{
+    const blob=await cardPngBlob();const file=new File([blob],'tessera-punti-'+customer.code+'.png',{type:'image/png'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Tessera punti Mountain and Bike',text:cardMessage()});msg('Immagine tessera condivisa.')}
+    else{downloadBlob(blob,file.name);msg('Condivisione diretta non disponibile su questo dispositivo: immagine scaricata, allegala ora a WhatsApp o e-mail.')}
+  }catch(e){if(e.name!=='AbortError')msg(e.message||String(e),false)}
+};
+$('whatsLinkBtn').onclick=()=>{
+  if(!customer){msg('Apri prima un cliente.',false);return}
+  const text=linkMessage();
+  if(!text){msg('Link personale non pronto: controlla URL pagina tessera cliente sopra e aggiornamento Apps Script v3.',false);return}
+  const phone=waPhone(customer.phone);
+  if(phone.length<10){msg('Cellulare cliente mancante o non valido per WhatsApp.',false);return}
+  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener');
+  msg('WhatsApp aperto con link personale e istruzioni Home: controlla nome e numero, poi invia.');
+};
+$('copyLinkBtn').onclick=async()=>{
+  const link=personalLink();
+  if(!link){msg('Link personale non pronto: controlla URL pagina tessera cliente sopra e aggiornamento Apps Script v3.',false);return}
+  try{await navigator.clipboard.writeText(link);msg('Link personale copiato. Invialo solo al cliente proprietario.')}
+  catch(e){prompt('Copia il link personale del cliente:',link)}
+};
+$('whatsBtn').onclick=()=>{
+  if(!customer){msg('Apri prima un cliente.',false);return}
+  const phone=waPhone(customer.phone);
+  if(phone.length<10){msg('Cellulare cliente mancante o non valido per WhatsApp.',false);return}
+  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(cardMessage()+'\n\nTi allego ora anche l\'immagine della tessera.'),'_blank','noopener');
+  msg('WhatsApp aperto con testo pronto. Allega l\'immagine PNG scaricata/condivisa: wa.me non allega file automaticamente.');
+};
+$('mailBtn').onclick=()=>{
+  if(!customer){msg('Apri prima un cliente.',false);return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email||'')){msg('E-mail cliente mancante o non valida.',false);return}
+  location.href='mailto:'+encodeURIComponent(customer.email)+'?subject='+encodeURIComponent('La tua tessera punti Mountain and Bike '+customer.code)+'&body='+encodeURIComponent(cardMessage()+'\n\nIn allegato trovi l\'immagine della tessera.');
+  msg('E-mail preparata. Allega l\'immagine PNG prima di inviare.');
+};
+$('qrBigBtn').onclick=()=>{if(customer)$('qrDialog').showModal()};
+$('qrClose').onclick=()=>$('qrDialog').close();
+
+$('printBtn').onclick=()=>{
+  if(!customer)return;
+  $('print').innerHTML=`<div style="text-align:center;border:3px solid #111;border-radius:20px;padding:24px"><h2>Mountain and Bike</h2><p>Tessera Punti</p><h3>${esc(customer.name)}</h3>${barcodeSVG(customer.code)}<div style="font-family:monospace;letter-spacing:3px;font-size:20px">${esc(customer.code)}</div><p>Saldo alla stampa: ${customer.balance} punti<br>500 punti = buono 10 €</p></div>`;
+  $('print').classList.remove('hidden');window.print();
+};
+// Lettore barcode USB/Bluetooth in modalità tastiera: sequenza rapida + Invio.
+let scanBuffer='',scanTime=0;
+document.addEventListener('keydown',e=>{
+  const tag=document.activeElement&&document.activeElement.tagName;
+  if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA')return;
+  const now=Date.now();if(now-scanTime>80)scanBuffer='';scanTime=now;
+  if(e.key==='Enter'&&scanBuffer.length>=6){$('query').value=scanBuffer;scanBuffer='';run(search)}
+  else if(e.key.length===1)scanBuffer+=e.key;
+});
+// Fotocamera opzionale dove il browser supporta BarcodeDetector.
+if('BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+  $('cameraBtn').classList.remove('hidden');
+  $('cameraBtn').onclick=async()=>{
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+      const video=$('video');video.srcObject=stream;video.classList.remove('hidden');await video.play();
+      const detector=new BarcodeDetector({formats:['code_39','qr_code','code_128']});
+      const tick=async()=>{
+        const codes=await detector.detect(video);
+        if(codes.length){stream.getTracks().forEach(t=>t.stop());video.classList.add('hidden');$('query').value=codes[0].rawValue;run(search);return}
+        if(stream.active)requestAnimationFrame(tick);
+      };tick();
+    }catch(e){msg('Fotocamera non disponibile: usa lettore barcode o ricerca manuale.',false)}
+  };
+}
+loadSettings();previewPoints();
+</script>
+</body>
+</html>
