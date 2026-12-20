@@ -123,7 +123,7 @@ function render(card,offline){
   $('barcode').innerHTML=barcodeSVG(card.code);
   $('progress').style.width=((card.balance%50)/50*100)+'%';
   const voucherEuros=card.balance/50;
-  $('cVoucher').textContent=card.balance>0?('🎟️ Hai '+voucherEuros.toLocaleString('it-IT',{style:'currency',currency:'EUR'})+' di buoni da spendere, anche con i centesimi'):
+  $('cVoucher').textContent=card.balance>0?('🎟️ Hai '+voucherEuros.toLocaleString('it-IT',{style:'currency',currency:'EUR'})+' di buoni da spendere'):
     'Non hai ancora punti da usare';
   $('cExpiry').textContent=card.nextExpiry?
     ('Prossima scadenza: '+card.expiringPoints+' punti il '+fmtDate(card.nextExpiry)):'';
