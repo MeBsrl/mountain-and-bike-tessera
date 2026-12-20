@@ -40,7 +40,7 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 
 <section class="card hidden" id="customerCard">
 <div class="cust"><div><h2 id="cName"></h2><div class="meta" id="cMeta"></div></div>
-<div class="balance"><b id="cBalance">0</b><div>punti verso il prossimo buono</div><div class="meta" id="cVoucher"></div></div></div>
+<div class="balance"><b id="cBalance">0</b><div>punti totali</div><div class="meta" id="cVoucher"></div></div></div>
 <div class="bar"><i id="progress"></i></div><div class="hint" id="expiry"></div>
 <div class="barcode"><div id="barcode"></div><div class="code" id="cCode"></div></div>
 
@@ -154,7 +154,7 @@ function linkMessage(){
   '\n\nAprila e mettila sulla schermata Home, così la trovi al volo in negozio con barcode e saldo aggiornato:'+
   '\n• iPhone: apri il link in Safari, tocca Condividi, poi “Aggiungi alla schermata Home”.'+
   '\n• Android: apri il link in Chrome, tocca il menu ⋮, poi “Installa app” o “Aggiungi a schermata Home”.'+
-  '\n\nCodice tessera: '+customer.code+' · 1 euro pagato = 1 punto: i punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L\'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale. I punti sotto i 500 non sono ancora un buono spendibile; un eventuale resto di buono già maturato resta separato e si somma ai nuovi buoni.'+
+  '\n\nCodice tessera: '+customer.code+' · 1 euro pagato = 1 punto: i punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L\'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale. I punti non si azzerano quando matura un buono: restano nel saldo totale e si scalano solo quando usi i buoni. Se usi solo una parte dei buoni, il resto resta disponibile.'+
   '\nIl link è personale: non inoltrarlo ad altri. Grazie!';
 }
 function qrMatrix(text){
@@ -228,22 +228,27 @@ function operationCalc(){
   const maxCents=redeemMaxCents();
   const paidCents=purchaseCents-voucherCents;
   const pointsAdded=Number.isFinite(paidCents)?Math.floor(paidCents/100):0;
-  // Due saldi separati: usare buoni non scala punti; sotto 500 punti
-  // non nasce alcun buono. Solo i blocchi completi da 500 convertono.
-  const totalProgress=customer?customer.balance+pointsAdded:0;
-  const vouchersGeneratedCents=Math.floor(totalProgress/500)*1000;
-  const residualPoints=totalProgress%500;
+  // Punti totali: la maturazione non azzera il totale. L'accumulo verso
+  // il prossimo buono è separato; usare buoni scala i punti corrispondenti.
+  const progressBefore=customer?(customer.pointsProgress!=null?customer.pointsProgress:customer.balance):0;
+  const backingBefore=customer?(customer.pointsBackingVouchers!=null?customer.pointsBackingVouchers:Math.round(voucherBalanceCents()/2)):0;
+  const pointsRedeemed=!customer||!Number.isFinite(voucherCents)||voucherCents<=0?0:
+    (voucherCents>=voucherBalanceCents()?backingBefore:Math.min(backingBefore,Math.ceil(voucherCents/2)));
+  const progressAfter=progressBefore+pointsAdded;
+  const vouchersGeneratedCents=Math.floor(progressAfter/500)*1000;
+  const residualProgressPoints=progressAfter%500;
+  const residualPoints=customer?customer.balance-pointsRedeemed+pointsAdded:0;
   const residualVoucherCents=customer?voucherBalanceCents()-(voucherCents||0)+vouchersGeneratedCents:0;
-  const pointsToNextVoucher=500-residualPoints;
+  const pointsToNextVoucher=500-residualProgressPoints;
   let error='';
   if(!customer)error='Apri prima un cliente.';
   else if(!Number.isFinite(purchase)||purchaseCents<1)error='Scrivi l\'importo della spesa.';
   else if(!Number.isFinite(voucher)||voucherCents<0)error='Importo buoni non valido: scrivi 0 oppure un importo con massimo due decimali.';
   else if(voucherCents>purchaseCents)error='I buoni non possono superare la spesa di '+fmtEuro(purchaseCents/100)+'.';
-  else if(voucherCents>voucherBalanceCents())error='Buoni insufficienti: saldo buoni '+fmtEuro(voucherBalanceEuros())+'. I '+customer.balance+' punti sotto i 500 non sono ancora un buono spendibile. Massimo usabile su questa spesa: '+fmtEuro(maxCents/100)+'.';
+  else if(voucherCents>voucherBalanceCents())error='Buoni insufficienti: saldo buoni '+fmtEuro(voucherBalanceEuros())+'. Mancano '+(customer.pointsToVoucher!=null?customer.pointsToVoucher:500-progressBefore)+' punti al prossimo buono da 10,00 €. Massimo usabile su questa spesa: '+fmtEuro(maxCents/100)+'.';
   else if(voucherCents===0&&pointsAdded===0)error='Spesa sotto 1 € senza buoni: nessun punto da caricare.';
-  return {purchaseCents,voucherCents,paidCents,pointsAdded,pointsRedeemed:0,
-    vouchersGeneratedCents,residualPoints,residualVoucherCents,pointsToNextVoucher,
+  return {purchaseCents,voucherCents,paidCents,pointsAdded,pointsRedeemed,
+    vouchersGeneratedCents,residualPoints,residualProgressPoints,residualVoucherCents,pointsToNextVoucher,
     maxCents,valid:!error,error};
 }
 function updateOperation(autofillMax=false,clampToMax=false){
@@ -260,7 +265,7 @@ function updateOperation(autofillMax=false,clampToMax=false){
   $('redeemZeroBtn').disabled=!customer||busy;
   $('confirmBtn').disabled=!calc.valid||busy;
   $('confirmBtn').textContent=calc.valid?
-    ('Conferma operazione · paga '+fmtEuro(calc.paidCents/100)+' · +'+calc.pointsAdded+' punti'):
+    ('Conferma operazione · paga '+fmtEuro(calc.paidCents/100)+' · +'+calc.pointsAdded+' punti'+(calc.pointsRedeemed?' · -'+calc.pointsRedeemed+' punti buoni':'')):
     'Conferma operazione';
   if(!customer){
     $('operationPreview').textContent='Apri un cliente, poi scrivi la spesa.';
@@ -277,11 +282,13 @@ function updateOperation(autofillMax=false,clampToMax=false){
     ' &nbsp;·&nbsp; <b>Buoni usati:</b> '+fmtEuro((calc.voucherCents||0)/100)+
     ' &nbsp;·&nbsp; <b>Da pagare:</b> '+fmtEuro(Math.max(0,calc.paidCents)/100)+
     '<br><b>Punti caricati:</b> +'+calc.pointsAdded+' (solo sulla parte pagata)'+
+    (calc.pointsRedeemed?' &nbsp;·&nbsp; <b>Punti scalati per buoni usati:</b> -'+calc.pointsRedeemed:'')+
     (calc.vouchersGeneratedCents>0?' &nbsp;·&nbsp; <b>Nuovo buono maturato:</b> '+fmtEuro(calc.vouchersGeneratedCents/100):'')+
-    '<br><b>Punti verso il prossimo buono:</b> '+calc.residualPoints+' (mancano '+calc.pointsToNextVoucher+' punti)'+
+    '<br><b>Punti totali finali:</b> '+calc.residualPoints+
+    ' &nbsp;·&nbsp; <b>Accumulo verso il prossimo buono:</b> '+calc.residualProgressPoints+' (mancano '+calc.pointsToNextVoucher+' punti)'+
     ' &nbsp;·&nbsp; <b>Saldo buoni residuo:</b> '+fmtEuro(Math.max(0,calc.residualVoucherCents)/100);
   $('redeemHint').textContent=calc.valid?
-    (calc.voucherCents>0?'Premi “Conferma operazione”: saldo buoni scalato e punti caricati in un solo passaggio, senza doppie operazioni.':'Nessun buono usato: premi “Conferma operazione” per caricare i punti.'):
+    (calc.voucherCents>0?'Premi “Conferma operazione”: buoni e punti corrispondenti scalati, punti nuovi caricati in un solo passaggio, senza doppie operazioni.':'Nessun buono usato: premi “Conferma operazione” per caricare i punti.'):
     calc.error;
   return calc;
 }
@@ -299,15 +306,15 @@ function showCustomer(c){
   $('qrCodeText').textContent=c.code;
   $('linkStatus').innerHTML=link?'<b>Link personale pronto</b> per WhatsApp e QR (icona Home con saldo aggiornato).':
     (c.cardToken?'Per il link personale inserisci sopra l’URL della pagina tessera cliente e premi “Salva e verifica collegamento”.':
-    'Link personale non disponibile: aggiorna Apps Script alla v3 e imposta il segreto MB_CARD_SECRET (guida pagina tessera cliente).');
+    'Link personale non disponibile: aggiorna Apps Script e imposta il segreto MB_CARD_SECRET (guida pagina tessera cliente).');
   $('qrHint').textContent=link?'Il cliente lo inquadra con la fotocamera: si apre la sua pagina tessera personale e da lì aggiunge l’icona alla Home. Mostralo solo al cliente proprietario: il link è personale come una chiave.':
     'QR con solo negozio e codice tessera: il cliente fa uno screenshot o salva l’immagine ricevuta. Con la pagina cliente attiva, questo QR aprirà direttamente la sua tessera.';
   $('cMeta').innerHTML=`${esc(c.code)} · ${esc(c.phone||'')}${c.email?' · '+esc(c.email):''}<br>Iscritto a ${esc(c.shop||'—')}${c.joinedAt?' il '+fmtDate(c.joinedAt):''}`;
   $('cBalance').textContent=c.balance;
-  $('cVoucher').textContent=`Saldo buoni: ${fmtEuro(c.voucherBalanceEuros||0)} da spendere · mancano ${c.pointsToVoucher!=null?c.pointsToVoucher:500-c.balance} punti al prossimo buono da 10,00 €`;
-  $('progress').style.width=(Math.min(500,c.balance)/500*100)+'%';
+  $('cVoucher').textContent=`Saldo buoni: ${fmtEuro(c.voucherBalanceEuros||0)} da spendere · accumulo verso il prossimo buono: ${c.pointsProgress!=null?c.pointsProgress:c.balance} punti · mancano ${c.pointsToVoucher!=null?c.pointsToVoucher:500-(c.pointsProgress!=null?c.pointsProgress:c.balance)} punti`;
+  $('progress').style.width=(Math.min(500,c.pointsProgress!=null?c.pointsProgress:c.balance)/500*100)+'%';
   const expiryParts=[];
-  if(c.nextExpiry)expiryParts.push(`Prossima scadenza punti: ${c.expiringPoints} punti il ${fmtDate(c.nextExpiry)}`);
+  if(c.progressNextExpiry||c.nextExpiry)expiryParts.push(`Prossima scadenza accumulo punti: ${c.expiringProgressPoints!=null?c.expiringProgressPoints:c.expiringPoints} punti il ${fmtDate(c.progressNextExpiry||c.nextExpiry)}`);
   if(c.voucherNextExpiry)expiryParts.push(`Prossima scadenza buoni: ${fmtEuro(c.expiringVoucherEuros||0)} il ${fmtDate(c.voucherNextExpiry)}`);
   $('expiry').textContent=expiryParts.length?expiryParts.join(' · ')+'.':'Nessuna scadenza in vista.';
   $('history').innerHTML=c.history&&c.history.length?`<table><thead><tr><th>Data</th><th>Tipo</th><th>Importo</th><th>Punti</th><th>Buoni</th><th>Negozio</th></tr></thead><tbody>${c.history.map(h=>`<tr><td>${fmtDate(h.date)}</td><td>${esc(h.type)}</td><td>${h.amount?Number(h.amount).toLocaleString('it-IT',{style:'currency',currency:'EUR'}):'—'}</td><td class="${h.points>0?'pos':h.points<0?'neg':''}">${h.points>0?'+':''}${h.points}</td><td class="${h.voucherEuros>0?'pos':h.voucherEuros<0?'neg':''}">${h.voucherEuros?(h.voucherEuros>0?'+':'')+fmtEuro(h.voucherEuros):'—'}</td><td>${esc(h.shop||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">Nessun movimento.</p>';
@@ -320,7 +327,7 @@ async function search(){
   if(!out.results.length){msg('Nessun cliente trovato. Controlla codice/telefono o crea una nuova tessera.',false);return}
   if(out.results.length===1){await openCustomer(out.results[0].code);return}
   msg(out.results.length+' clienti trovati: scegli quello giusto.');
-  out.results.forEach(c=>{const d=document.createElement('div');d.className='result';d.innerHTML=`<b>${esc(c.name)}</b> · ${esc(c.code)} · ${esc(c.phone||'')}<br><span class="hint">${c.balance} punti verso il prossimo buono · saldo buoni ${fmtEuro(c.voucherBalanceEuros||0)}</span>`;d.onclick=()=>run(()=>openCustomer(c.code));box.appendChild(d)});
+  out.results.forEach(c=>{const d=document.createElement('div');d.className='result';d.innerHTML=`<b>${esc(c.name)}</b> · ${esc(c.code)} · ${esc(c.phone||'')}<br><span class="hint">${c.balance} punti totali · saldo buoni ${fmtEuro(c.voucherBalanceEuros||0)}</span>`;d.onclick=()=>run(()=>openCustomer(c.code));box.appendChild(d)});
 }
 $('saveSetup').onclick=()=>run(async()=>{saveSettings();await api('ping');$('setupStatus').textContent='Collegamento verificato. Impostazioni salvate solo su questa cassa.';msg('Collegamento a Google Sheets verificato.')});
 $('searchBtn').onclick=()=>run(search);
@@ -342,8 +349,8 @@ $('confirmBtn').onclick=()=>run(async()=>{
   const op=out.customer.operation||{};
   const paid=op.paidEuros!=null?op.paidEuros:calc.paidCents/100;
   const added=op.pointsAdded!=null?op.pointsAdded:calc.pointsAdded;
-  if(op.duplicate)msg('Operazione già registrata: nessun doppio sconto e nessun doppio carico. Saldo: '+out.customer.balance+' punti verso il prossimo buono, '+fmtEuro(out.customer.voucherBalanceEuros||0)+' di buoni.');
-  else msg('Operazione registrata: spesa '+fmtEuro(purchaseAmount)+', buoni usati '+fmtEuro(voucherEuros)+', cliente paga '+fmtEuro(paid)+', caricati '+added+' punti sulla parte pagata'+(op.vouchersGeneratedEuros?'. Maturato un nuovo buono da '+fmtEuro(op.vouchersGeneratedEuros):'')+'. Saldo: '+out.customer.balance+' punti verso il prossimo buono, '+fmtEuro(out.customer.voucherBalanceEuros||0)+' di buoni.');
+  if(op.duplicate)msg('Operazione già registrata: nessun doppio sconto e nessun doppio carico. Saldo: '+out.customer.balance+' punti totali, '+fmtEuro(out.customer.voucherBalanceEuros||0)+' di buoni.');
+  else msg('Operazione registrata: spesa '+fmtEuro(purchaseAmount)+', buoni usati '+fmtEuro(voucherEuros)+', cliente paga '+fmtEuro(paid)+', caricati '+added+' punti sulla parte pagata'+(op.pointsRedeemed?', scalati '+op.pointsRedeemed+' punti per i buoni usati':'')+(op.vouchersGeneratedEuros?'. Maturato un nuovo buono da '+fmtEuro(op.vouchersGeneratedEuros):'')+'. Saldo: '+out.customer.balance+' punti totali, '+fmtEuro(out.customer.voucherBalanceEuros||0)+' di buoni.');
 });
 $('createBtn').onclick=()=>run(async()=>{
   const data={name:$('nName').value.trim(),phone:$('nPhone').value.trim(),email:$('nEmail').value.trim(),birthday:$('nBirthday').value.trim(),consent:$('nConsent').checked,welcomeBonus:$('nBonus').checked};
@@ -357,7 +364,7 @@ function cardMessage(){
   if(!customer)return '';
   const link=personalLink();
   if(link)return linkMessage()+'\n\nTi allego anche l\'immagine della tessera come riserva.';
-  return `Ciao ${firstName(customer.name)}, ecco la tua tessera punti Mountain and Bike.\nCodice tessera: ${customer.code}\nSalva l'immagine in Foto/Preferiti e mostrala in cassa quando fai acquisti: 1 euro pagato = 1 punto: i punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale. I punti sotto i 500 non sono ancora un buono spendibile; un eventuale resto di buono già maturato resta separato e si somma ai nuovi buoni.\nIl saldo aggiornato te lo diciamo sempre in negozio. Grazie!`;
+  return `Ciao ${firstName(customer.name)}, ecco la tua tessera punti Mountain and Bike.\nCodice tessera: ${customer.code}\nSalva l'immagine in Foto/Preferiti e mostrala in cassa quando fai acquisti: 1 euro pagato = 1 punto: i punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale. I punti non si azzerano quando matura un buono: restano nel saldo totale e si scalano solo quando usi i buoni. Se usi solo una parte dei buoni, il resto resta disponibile.\nIl saldo aggiornato te lo diciamo sempre in negozio. Grazie!`;
 }
 function waPhone(phone){
   let d=String(phone||'').replace(/\D/g,'');
@@ -391,7 +398,7 @@ async function cardPngBlob(){
   drawBarcodeCanvas(ctx,customer.code,170,455,740,170);
   ctx.fillStyle='#111';ctx.font='bold 46px monospace';ctx.fillText(customer.code,540,690);
   try{drawQrCanvas(ctx,qrPayload(customer.code,personalLink()),390,725,300)}catch(e){drawQrCanvas(ctx,qrPayload(customer.code),390,725,300)}
-  ctx.fillStyle='#111';ctx.font='bold 40px Arial';ctx.fillText(customer.balance+' punti verso il prossimo buono',540,1060);
+  ctx.fillStyle='#111';ctx.font='bold 40px Arial';ctx.fillText(customer.balance+' punti totali',540,1060);
   ctx.fillText('Saldo buoni: '+fmtEuro(customer.voucherBalanceEuros||0),540,1098);
   ctx.font='32px Arial';ctx.fillStyle='#444';
   ctx.font='28px Arial';
@@ -414,7 +421,7 @@ $('shareBtn').onclick=async()=>{
 $('whatsLinkBtn').onclick=()=>{
   if(!customer){msg('Apri prima un cliente.',false);return}
   const text=linkMessage();
-  if(!text){msg('Link personale non pronto: controlla URL pagina tessera cliente sopra e aggiornamento Apps Script v3.',false);return}
+  if(!text){msg('Link personale non pronto: controlla URL pagina tessera cliente sopra e aggiornamento Apps Script.',false);return}
   const phone=waPhone(customer.phone);
   if(phone.length<10){msg('Cellulare cliente mancante o non valido per WhatsApp.',false);return}
   window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank','noopener');
@@ -422,7 +429,7 @@ $('whatsLinkBtn').onclick=()=>{
 };
 $('copyLinkBtn').onclick=async()=>{
   const link=personalLink();
-  if(!link){msg('Link personale non pronto: controlla URL pagina tessera cliente sopra e aggiornamento Apps Script v3.',false);return}
+  if(!link){msg('Link personale non pronto: controlla URL pagina tessera cliente sopra e aggiornamento Apps Script.',false);return}
   try{await navigator.clipboard.writeText(link);msg('Link personale copiato. Invialo solo al cliente proprietario.')}
   catch(e){prompt('Copia il link personale del cliente:',link)}
 };
@@ -444,7 +451,7 @@ $('qrClose').onclick=()=>$('qrDialog').close();
 
 $('printBtn').onclick=()=>{
   if(!customer)return;
-  $('print').innerHTML=`<div style="text-align:center;border:3px solid #111;border-radius:20px;padding:24px"><h2>Mountain and Bike</h2><p>Tessera Punti</p><h3>${esc(customer.name)}</h3>${barcodeSVG(customer.code)}<div style="font-family:monospace;letter-spacing:3px;font-size:20px">${esc(customer.code)}</div><p>Saldo alla stampa: ${customer.balance} punti verso il prossimo buono · buoni ${fmtEuro(customer.voucherBalanceEuros||0)}<br>Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.</p></div>`;
+  $('print').innerHTML=`<div style="text-align:center;border:3px solid #111;border-radius:20px;padding:24px"><h2>Mountain and Bike</h2><p>Tessera Punti</p><h3>${esc(customer.name)}</h3>${barcodeSVG(customer.code)}<div style="font-family:monospace;letter-spacing:3px;font-size:20px">${esc(customer.code)}</div><p>Saldo alla stampa: ${customer.balance} punti totali · buoni ${fmtEuro(customer.voucherBalanceEuros||0)}<br>Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.</p></div>`;
   $('print').classList.remove('hidden');window.print();
 };
 // Lettore barcode USB/Bluetooth in modalità tastiera: sequenza rapida + Invio.
