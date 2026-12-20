@@ -60,7 +60,7 @@ footer{text-align:center;color:#a8a29e;font-size:13px;margin-top:22px;line-heigh
 <section class="card" id="cardBox">
 <p class="name" id="cName">La tua tessera</p>
 <div class="balance" id="cBalance">–</div>
-<div class="balance-label">punti validi</div>
+<div class="balance-label">punti verso il prossimo buono</div>
 <div class="bar"><i id="progress"></i></div>
 <div class="voucher" id="cVoucher"></div>
 <div class="expiry" id="cExpiry"></div>
@@ -82,7 +82,8 @@ footer{text-align:center;color:#a8a29e;font-size:13px;margin-top:22px;line-heigh
 <h2>Come funziona</h2>
 <p><b>1 € pagato = 1 punto.</b> I punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. All'iscrizione ricevi 50 punti di benvenuto.</p>
 <p>Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.</p>
-<p>I punti valgono 12 mesi dal caricamento e non sono convertibili in denaro.</p>
+<p>I punti sotto i 500 non sono ancora un buono spendibile. Quando raggiungi 500 punti, vengono convertiti in un buono da 10€ e riparti dal resto verso il prossimo. Un eventuale resto di buono già maturato resta separato e si somma ai nuovi buoni.</p>
+<p>I punti valgono 12 mesi dal caricamento; i buoni maturati valgono 12 mesi dalla maturazione. Punti e buoni non sono convertibili in denaro.</p>
 </section>
 <footer>Mountain and Bike · www.mountain-and-bike.it</footer>
 </main>
@@ -121,12 +122,17 @@ function render(card,offline){
   $('cBalance').textContent=card.balance;
   $('cCode').textContent=card.code;
   $('barcode').innerHTML=barcodeSVG(card.code);
-  $('progress').style.width=((card.balance%50)/50*100)+'%';
-  const voucherEuros=card.balance/50;
-  $('cVoucher').textContent=card.balance>0?('🎟️ Hai '+voucherEuros.toLocaleString('it-IT',{style:'currency',currency:'EUR'})+' di buoni da spendere'):
-    'Non hai ancora punti da usare';
-  $('cExpiry').textContent=card.nextExpiry?
-    ('Prossima scadenza: '+card.expiringPoints+' punti il '+fmtDate(card.nextExpiry)):'';
+  $('progress').style.width=(Math.min(500,card.balance)/500*100)+'%';
+  const voucherEuros=Number(card.voucherBalanceEuros||0);
+  const pointsToVoucher=card.pointsToVoucher!=null?card.pointsToVoucher:Math.max(0,500-card.balance);
+  $('cVoucher').textContent=(voucherEuros>0?
+    ('🎟️ Hai '+voucherEuros.toLocaleString('it-IT',{style:'currency',currency:'EUR'})+' di buoni da spendere'):
+    'Non hai ancora un buono da spendere')+
+    ' · mancano '+pointsToVoucher+' punti al prossimo buono da 10,00 €';
+  const expiryParts=[];
+  if(card.nextExpiry)expiryParts.push('Prossima scadenza punti: '+card.expiringPoints+' punti il '+fmtDate(card.nextExpiry));
+  if(card.voucherNextExpiry)expiryParts.push('Prossima scadenza buoni: '+Number(card.expiringVoucherEuros||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'})+' il '+fmtDate(card.voucherNextExpiry));
+  $('cExpiry').textContent=expiryParts.join(' · ');
   const when=card.updatedAt?new Date(card.updatedAt).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
   $('updated').textContent=offline?('Sei offline: saldo aggiornato al '+when):('Saldo aggiornato: '+when);
 }
@@ -134,8 +140,8 @@ function showError(t){$('errorBox').textContent=t;$('errorBox').classList.remove
 async function refresh(){
   if(demo){
     $('demoBox').classList.remove('hidden');
-    render({code:'MB-000001',firstName:'Tania',balance:210,voucherAvailable:false,
-      pointsToVoucher:40,nextExpiry:'2027-12-18',expiringPoints:50,updatedAt:new Date().toISOString()});
+    render({code:'MB-000001',firstName:'Tania',balance:210,voucherAvailable:false,voucherBalanceEuros:0,
+      pointsToVoucher:290,nextExpiry:'2027-12-18',expiringPoints:50,updatedAt:new Date().toISOString()});
     return;
   }
   if(!/^MB-\d{6}$/.test(code)||!cardToken){
