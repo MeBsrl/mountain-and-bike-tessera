@@ -26,12 +26,12 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 </head>
 <body>
 <main class="wrap">
-<header><h1>Tessera Punti — Cassa</h1><p>Mountain and Bike · 1 € = 1 punto · Ogni 500 punti ricevi un buono da 10€</p></header>
+<header><h1>Tessera Punti — Cassa</h1><p>Mountain and Bike · 1 € pagato = 1 punto · Ogni 500 punti ricevi un buono da 10€</p></header>
 
 
 <section class="card">
 <h2>Apri cliente</h2>
-<p class="hint">Lettore barcode: spara la tessera, il cliente si apre e il cursore va da solo sull'importo: scrivi la spesa e premi Invio per caricare i punti. Puoi anche cercare codice, cellulare o nome.</p>
+<p class="hint">Lettore barcode: spara la tessera, il cliente si apre e il cursore va da solo sull'importo: scrivi la spesa, indica i buoni da usare (0 se non li usa) e premi un solo pulsante, “Conferma operazione”. I punti si caricano solo sulla parte pagata. Puoi anche cercare codice, cellulare o nome.</p>
 <div class="row"><input id="query" placeholder="MB-000001 oppure 3331234567 oppure Mario Rossi" autocomplete="off" autofocus>
 <button class="orange" id="searchBtn">Cerca</button><button class="grey hidden" id="cameraBtn">Fotocamera</button></div>
 <div id="results"></div><div id="msg" role="status"></div>
@@ -44,11 +44,13 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 <div class="bar"><i id="progress"></i></div><div class="hint" id="expiry"></div>
 <div class="barcode"><div id="barcode"></div><div class="code" id="cCode"></div></div>
 
-<label for="amount">Importo spesa (€)</label>
-<div class="row"><input id="amount" inputmode="decimal" placeholder="Es. 80,90"><button class="orange" id="addBtn">Aggiungi punti</button></div>
-<p class="hint" id="pointsPreview"></p>
-<div class="actions"><div><label for="redeemAmount">Buoni da usare (€)</label><div class="row"><input id="redeemAmount" inputmode="decimal" placeholder="Importo buoni" aria-label="Importo buoni in euro da usare"><button class="grey" id="redeemMaxBtn" type="button">Massimo</button></div><button class="green" id="redeemBtn" style="width:100%;margin-top:10px">Usa buoni</button></div><button class="grey" id="printBtn">Stampa tessera</button></div>
-<p class="hint" id="redeemHint">Inserisci prima la spesa: la cassa propone il massimo usabile.</p>
+<div class="grid">
+<div><label for="amount">Importo spesa (€)</label><input id="amount" inputmode="decimal" placeholder="Es. 100" style="width:100%"></div>
+<div><label for="redeemAmount">Buoni da usare (€)</label><div class="row"><input id="redeemAmount" inputmode="decimal" placeholder="0,00" aria-label="Importo buoni in euro da usare"><button class="grey" id="redeemMaxBtn" type="button">Massimo</button><button class="grey" id="redeemZeroBtn" type="button">Nessuno</button></div></div>
+</div>
+<div class="warn" id="operationPreview" style="margin-top:14px">Scrivi la spesa: qui vedi subito quanto paga il cliente, quanti punti carichi e il saldo buoni residuo.</div>
+<div class="actions"><button class="green" id="confirmBtn">Conferma operazione</button><button class="grey" id="printBtn">Stampa tessera</button></div>
+<p class="hint" id="redeemHint">Un solo pulsante: scala i buoni e carica i punti sulla parte pagata. Lascia i buoni a 0 per il solo accumulo.</p>
 <div class="sendbox" id="sendBox">
 <h3 style="margin:0">Invia tessera al cliente</h3>
 <p class="hint"><b>Via consigliata:</b> <b>WhatsApp: link tessera + icona Home</b> — il cliente riceve il suo link personale, lo apre e aggiunge l'icona “Tessera M&amp;B” alla schermata Home: barcode e saldo aggiornato sempre al volo, niente immagine da cercare in Galleria. L'immagine PNG resta come alternativa.</p>
@@ -114,7 +116,7 @@ async function api(action,data={}){
   const s=settings();
   if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(s.endpoint))throw new Error('URL Apps Script mancante o non valido.');
   if(s.token.length<24)throw new Error('Token segreto mancante o troppo corto.');
-  if(['add','redeem','create'].includes(action)&&(!s.shop||!s.operator))throw new Error('Seleziona negozio e operatore.');
+  if(['add','redeem','purchase','create'].includes(action)&&(!s.shop||!s.operator))throw new Error('Seleziona negozio e operatore.');
   const res=await fetch(s.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:s.token,shop:s.shop,operator:s.operator,...data}),redirect:'follow'});
   if(!res.ok)throw new Error('Collegamento non riuscito ('+res.status+').');
   const out=await res.json();
@@ -123,7 +125,7 @@ async function api(action,data={}){
 }
 async function run(fn){
   if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);
-  try{await fn()}catch(e){msg(e.message||String(e),false)}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);updateRedeem();(customer?$('amount'):$('query')).focus()}
+  try{await fn()}catch(e){msg(e.message||String(e),false)}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);updateOperation();(customer?$('amount'):$('query')).focus()}
 }
 function barcodeSVG(text){
   const full='*'+String(text).toUpperCase()+'*';let x=0,bars='';
@@ -152,7 +154,7 @@ function linkMessage(){
   '\n\nAprila e mettila sulla schermata Home, così la trovi al volo in negozio con barcode e saldo aggiornato:'+
   '\n• iPhone: apri il link in Safari, tocca Condividi, poi “Aggiungi alla schermata Home”.'+
   '\n• Android: apri il link in Chrome, tocca il menu ⋮, poi “Installa app” o “Aggiungi a schermata Home”.'+
-  '\n\nCodice tessera: '+customer.code+' · 1 euro = 1 punto. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L\'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.'+
+  '\n\nCodice tessera: '+customer.code+' · 1 euro pagato = 1 punto: i punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L\'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.'+
   '\nIl link è personale: non inoltrarlo ad altri. Grazie!';
 }
 function qrMatrix(text){
@@ -209,32 +211,78 @@ function qrSVG(text,px=190){
 
 function fmtDate(v){return v?new Date(v).toLocaleDateString('it-IT'):''}
 function voucherBalanceEuros(){return customer?customer.balance/50:0}
-function redeemMaxCents(){const a=amountValue();return customer&&a>0?Math.min(customer.balance*2,Math.round(a*100)):0}
-function redeemMaxEuros(){return redeemMaxCents()/100}
-function redeemAmountValue(){const v=String($('redeemAmount').value).trim();if(!v)return NaN;return Number(v.replace(/\s/g,'').replace(',','.'))}
-function redeemCentsValue(){const e=redeemAmountValue();return Number.isFinite(e)?Math.round(e*100):NaN}
-function pointsForVoucherCents(cents){return Math.ceil(cents/2)}
-function fmtEuro(v){return Number(v).toLocaleString('it-IT',{style:'currency',currency:'EUR'})}
-function updateRedeem(autofill=false){
-  const maxCents=redeemMaxCents(),max=maxCents/100,input=$('redeemAmount');
-  if(autofill)input.value=maxCents>0?max.toFixed(2).replace('.',','):'';
-  const euros=redeemAmountValue(),cents=redeemCentsValue(),purchase=amountValue();
-  const valid=!!customer&&Number.isFinite(euros)&&Math.abs(euros*100-cents)<0.000001&&cents>=1&&cents<=maxCents&&pointsForVoucherCents(cents)<=customer.balance;
-  input.disabled=!customer||busy;
-  $('redeemMaxBtn').disabled=maxCents<1||busy;
-  $('redeemBtn').disabled=!valid||busy;
-  $('redeemBtn').textContent=valid?('Usa '+fmtEuro(cents/100)+' di buoni'):'Usa buoni';
-  if(!customer)$('redeemHint').textContent='Apri un cliente e inserisci la spesa per usare i buoni.';
-  else if(!(purchase>0))$('redeemHint').textContent='Saldo buoni: '+fmtEuro(voucherBalanceEuros())+'. Inserisci prima l\'importo della spesa: il massimo si compila da solo.';
-  else if(maxCents<1)$('redeemHint').textContent='Nessun buono disponibile per questa spesa.';
-  else if(!valid)$('redeemHint').textContent='Importo buoni non valido: usa da 0,01 € a '+fmtEuro(max)+' con massimo due decimali (saldo buoni '+fmtEuro(voucherBalanceEuros())+', spesa '+fmtEuro(purchase)+').';
-  else{
-    const points=pointsForVoucherCents(cents),residual=customer.balance-points;
-    $('redeemHint').textContent='Massimo usabile: '+fmtEuro(max)+'. Con '+fmtEuro(cents/100)+' di buoni il cliente paga '+fmtEuro(Math.max(0,purchase-cents/100))+' e restano '+fmtEuro(residual/50)+' di buoni.';
-  }
+function parseEuroInput(v){
+  const t=String(v??'').trim();if(!t)return 0;
+  if(!/^\d+(?:[.,]\d{1,2})?$/.test(t.replace(/\s/g,'')))return NaN;
+  return Number(t.replace(/\s/g,'').replace(',','.'));
 }
-$('redeemAmount').addEventListener('input',()=>updateRedeem(false));
-$('redeemMaxBtn').onclick=()=>updateRedeem(true);
+function amountValue(){return parseEuroInput($('amount').value)}
+function redeemAmountValue(){return parseEuroInput($('redeemAmount').value)}
+function redeemMaxCents(){const a=amountValue();return customer&&Number.isFinite(a)&&a>0?Math.min(customer.balance*2,Math.round(a*100)):0}
+function pointsForVoucherCents(cents){return cents>0?Math.ceil(cents/2):0}
+function fmtEuro(v){return Number(v).toLocaleString('it-IT',{style:'currency',currency:'EUR'})}
+function operationCalc(){
+  const purchase=amountValue(),voucher=redeemAmountValue();
+  const purchaseCents=Number.isFinite(purchase)?Math.round(purchase*100):NaN;
+  const voucherCents=Number.isFinite(voucher)?Math.round(voucher*100):NaN;
+  const maxCents=redeemMaxCents();
+  const paidCents=purchaseCents-voucherCents;
+  const pointsAdded=Number.isFinite(paidCents)?Math.floor(paidCents/100):0;
+  const pointsRedeemed=pointsForVoucherCents(voucherCents||0);
+  const residualPoints=customer?customer.balance-pointsRedeemed+pointsAdded:0;
+  let error='';
+  if(!customer)error='Apri prima un cliente.';
+  else if(!Number.isFinite(purchase)||purchaseCents<1)error='Scrivi l\'importo della spesa.';
+  else if(!Number.isFinite(voucher)||voucherCents<0)error='Importo buoni non valido: scrivi 0 oppure un importo con massimo due decimali.';
+  else if(voucherCents>purchaseCents)error='I buoni non possono superare la spesa di '+fmtEuro(purchaseCents/100)+'.';
+  else if(pointsRedeemed>customer.balance)error='Buoni insufficienti: saldo buoni '+fmtEuro(voucherBalanceEuros())+'. Massimo usabile su questa spesa: '+fmtEuro(maxCents/100)+'.';
+  else if(voucherCents===0&&pointsAdded===0)error='Spesa sotto 1 € senza buoni: nessun punto da caricare.';
+  return {purchaseCents,voucherCents,paidCents,pointsAdded,pointsRedeemed,
+    residualPoints,maxCents,valid:!error,error};
+}
+function updateOperation(autofillMax=false,clampToMax=false){
+  const input=$('redeemAmount');
+  if(autofillMax){const max=redeemMaxCents();input.value=max>0?(max/100).toFixed(2).replace('.',','):'0,00'}
+  let calc=operationCalc();
+  // Se la spesa viene ridotta sotto i buoni già scritti, abbassa i buoni
+  // al massimo possibile invece di bloccare l'operazione.
+  if(clampToMax&&customer&&Number.isFinite(calc.voucherCents)&&calc.maxCents>=0&&calc.voucherCents>calc.maxCents&&calc.purchaseCents>=1){
+    input.value=(calc.maxCents/100).toFixed(2).replace('.',',');calc=operationCalc();
+  }
+  input.disabled=!customer||busy;
+  $('redeemMaxBtn').disabled=!customer||calc.maxCents<1||busy;
+  $('redeemZeroBtn').disabled=!customer||busy;
+  $('confirmBtn').disabled=!calc.valid||busy;
+  $('confirmBtn').textContent=calc.valid?
+    ('Conferma operazione · paga '+fmtEuro(calc.paidCents/100)+' · +'+calc.pointsAdded+' punti'):
+    'Conferma operazione';
+  if(!customer){
+    $('operationPreview').textContent='Apri un cliente, poi scrivi la spesa.';
+    $('redeemHint').textContent='Un solo pulsante: scala i buoni e carica i punti sulla parte pagata.';
+    return calc;
+  }
+  if(!(calc.purchaseCents>=1)){
+    $('operationPreview').innerHTML='<b>Saldo buoni: '+fmtEuro(voucherBalanceEuros())+'</b><br>Scrivi la spesa: qui vedi subito quanto paga il cliente, quanti punti carichi e il saldo buoni residuo.';
+    $('redeemHint').textContent='Lascia i buoni a 0 per il solo accumulo, oppure premi “Massimo”.';
+    return calc;
+  }
+  $('operationPreview').innerHTML=
+    '<b>Spesa:</b> '+fmtEuro(calc.purchaseCents/100)+
+    ' &nbsp;·&nbsp; <b>Buoni usati:</b> '+fmtEuro((calc.voucherCents||0)/100)+
+    ' &nbsp;·&nbsp; <b>Da pagare:</b> '+fmtEuro(Math.max(0,calc.paidCents)/100)+
+    '<br><b>Punti caricati:</b> +'+calc.pointsAdded+' (solo sulla parte pagata)'+
+    ' &nbsp;·&nbsp; <b>Saldo buoni residuo:</b> '+fmtEuro(Math.max(0,calc.residualPoints)/50)+
+    ' ('+Math.max(0,calc.residualPoints)+' punti)';
+  $('redeemHint').textContent=calc.valid?
+    (calc.voucherCents>0?'Premi “Conferma operazione”: buoni scalati e punti caricati in un solo passaggio, senza doppie operazioni.':'Nessun buono usato: premi “Conferma operazione” per caricare i punti.'):
+    calc.error;
+  return calc;
+}
+function updateRedeem(autofill=false){return updateOperation(autofill)}
+function previewPoints(){return updateOperation(false)}
+$('redeemAmount').addEventListener('input',()=>updateOperation(false));
+$('redeemMaxBtn').onclick=()=>updateOperation(true);
+$('redeemZeroBtn').onclick=()=>{$('redeemAmount').value='0,00';updateOperation(false);$('redeemAmount').focus()};
 function showCustomer(c){
   customer=c;$('customerCard').classList.remove('hidden');
   $('cName').textContent=c.name;$('cCode').textContent=c.code;$('barcode').innerHTML=barcodeSVG(c.code);
@@ -253,7 +301,7 @@ function showCustomer(c){
   $('progress').style.width=((c.balance%50)/50*100)+'%';
   $('expiry').textContent=c.nextExpiry?`Prossima scadenza: ${c.expiringPoints} punti il ${fmtDate(c.nextExpiry)}.`:'Nessun punto in scadenza.';
   $('history').innerHTML=c.history&&c.history.length?`<table><thead><tr><th>Data</th><th>Tipo</th><th>Importo</th><th>Punti</th><th>Negozio</th></tr></thead><tbody>${c.history.map(h=>`<tr><td>${fmtDate(h.date)}</td><td>${esc(h.type)}</td><td>${h.amount?Number(h.amount).toLocaleString('it-IT',{style:'currency',currency:'EUR'}):'—'}</td><td class="${h.points>0?'pos':'neg'}">${h.points>0?'+':''}${h.points}</td><td>${esc(h.shop||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">Nessun movimento.</p>';
-  updateRedeem(true);previewPoints();
+  updateOperation(false);
 }
 async function openCustomer(code){const out=await api('get',{code});showCustomer(out.customer);msg('Cliente aperto: '+out.customer.name)}
 async function search(){
@@ -264,34 +312,28 @@ async function search(){
   msg(out.results.length+' clienti trovati: scegli quello giusto.');
   out.results.forEach(c=>{const d=document.createElement('div');d.className='result';d.innerHTML=`<b>${esc(c.name)}</b> · ${esc(c.code)} · ${esc(c.phone||'')}<br><span class="hint">Saldo ${c.balance} punti</span>`;d.onclick=()=>run(()=>openCustomer(c.code));box.appendChild(d)});
 }
-function amountValue(){return Number($('amount').value.replace(/\s/g,'').replace(',','.'))}
-function previewPoints(){const a=amountValue();$('pointsPreview').textContent=customer&&a>=1?`Verranno aggiunti ${Math.floor(a)} punti. Nuovo saldo previsto: ${customer.balance+Math.floor(a)}.`:'Punti calcolati sugli euro interi: 80,90 € = 80 punti.'}
 $('saveSetup').onclick=()=>run(async()=>{saveSettings();await api('ping');$('setupStatus').textContent='Collegamento verificato. Impostazioni salvate solo su questa cassa.';msg('Collegamento a Google Sheets verificato.')});
 $('searchBtn').onclick=()=>run(search);
 $('query').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run(search)}});
-$('amount').addEventListener('input',()=>{previewPoints();updateRedeem(true)});
-$('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('addBtn').click()}});
-$('addBtn').onclick=()=>run(async()=>{
-  if(!customer)throw new Error('Apri prima un cliente.');const amount=amountValue();
-  if(!(amount>=1))throw new Error('Inserisci un importo di almeno 1 €.');
-  const key='add:'+customer.code+':'+amount;pending[key] ||= requestId();
-  const out=await api('add',{code:customer.code,amount,requestId:pending[key]});delete pending[key];
-  showCustomer(out.customer);$('amount').value='';previewPoints();const op=out.customer.operation;msg(op&&op.duplicate?`Operazione già registrata: nessun doppio carico. Saldo: ${out.customer.balance}.`:`Aggiunti ${op?op.points:Math.floor(amount)} punti. Saldo: ${out.customer.balance}.`);
-});
-$('redeemBtn').onclick=()=>run(async()=>{
+$('amount').addEventListener('input',()=>updateOperation(false,true));
+$('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('confirmBtn').click()}});
+$('redeemAmount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('confirmBtn').click()}});
+$('confirmBtn').onclick=()=>run(async()=>{
   if(!customer)throw new Error('Apri prima un cliente.');
-  const purchaseAmount=amountValue(),voucherCents=redeemCentsValue(),voucherEuros=voucherCents/100,maxCents=redeemMaxCents(),max=maxCents/100;
-  if(!(purchaseAmount>0))throw new Error('Inserisci prima l\'importo della spesa.');
-  if(!Number.isFinite(voucherCents)||voucherCents<1||voucherCents>maxCents||pointsForVoucherCents(voucherCents)>customer.balance)throw new Error('Usa da 0,01 € a '+fmtEuro(max)+' di buoni, con massimo due decimali.');
-  const points=pointsForVoucherCents(voucherCents),residual=customer.balance-points;
-  if(!confirm('Usare '+fmtEuro(voucherEuros)+' di buoni di '+customer.name+' su una spesa di '+fmtEuro(purchaseAmount)+'?\nIl cliente paga '+fmtEuro(Math.max(0,purchaseAmount-voucherEuros))+'. Saldo buoni residuo previsto: '+fmtEuro(residual/50)+'.'))return;
-  const key='redeem:'+customer.code+':'+voucherEuros+':'+purchaseAmount;
+  const calc=operationCalc();
+  if(!calc.valid)throw new Error(calc.error);
+  const purchaseAmount=calc.purchaseCents/100,voucherEuros=calc.voucherCents/100;
+  const key='purchase:'+customer.code+':'+calc.purchaseCents+':'+calc.voucherCents;
   pending[key] ||= requestId();
-  const out=await api('redeem',{code:customer.code,voucherEuros,purchaseAmount,requestId:pending[key]});
+  const out=await api('purchase',{code:customer.code,purchaseAmount,voucherEuros,requestId:pending[key]});
   delete pending[key];
+  $('amount').value='';$('redeemAmount').value='';
   showCustomer(out.customer);
-  const op=out.customer.operation;
-  msg(op&&op.duplicate?('Riscatto già registrato: non applicare un secondo sconto. Saldo buoni residuo: '+fmtEuro(out.customer.balance/50)+'.'):('Buoni usati: applica '+fmtEuro(voucherEuros)+' di sconto. Cliente paga '+fmtEuro(Math.max(0,purchaseAmount-voucherEuros))+'. Saldo buoni residuo: '+fmtEuro(out.customer.balance/50)+'.'));
+  const op=out.customer.operation||{};
+  const paid=op.paidEuros!=null?op.paidEuros:calc.paidCents/100;
+  const added=op.pointsAdded!=null?op.pointsAdded:calc.pointsAdded;
+  if(op.duplicate)msg('Operazione già registrata: nessun doppio sconto e nessun doppio carico. Saldo: '+out.customer.balance+' punti ('+fmtEuro(out.customer.balance/50)+' di buoni).');
+  else msg('Operazione registrata: spesa '+fmtEuro(purchaseAmount)+', buoni usati '+fmtEuro(voucherEuros)+', cliente paga '+fmtEuro(paid)+', caricati '+added+' punti sulla parte pagata. Saldo: '+out.customer.balance+' punti ('+fmtEuro(out.customer.balance/50)+' di buoni).');
 });
 $('createBtn').onclick=()=>run(async()=>{
   const data={name:$('nName').value.trim(),phone:$('nPhone').value.trim(),email:$('nEmail').value.trim(),birthday:$('nBirthday').value.trim(),consent:$('nConsent').checked,welcomeBonus:$('nBonus').checked};
@@ -305,7 +347,7 @@ function cardMessage(){
   if(!customer)return '';
   const link=personalLink();
   if(link)return linkMessage()+'\n\nTi allego anche l\'immagine della tessera come riserva.';
-  return `Ciao ${firstName(customer.name)}, ecco la tua tessera punti Mountain and Bike.\nCodice tessera: ${customer.code}\nSalva l'immagine in Foto/Preferiti e mostrala in cassa quando fai acquisti: 1 euro = 1 punto. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.\nIl saldo aggiornato te lo diciamo sempre in negozio. Grazie!`;
+  return `Ciao ${firstName(customer.name)}, ecco la tua tessera punti Mountain and Bike.\nCodice tessera: ${customer.code}\nSalva l'immagine in Foto/Preferiti e mostrala in cassa quando fai acquisti: 1 euro pagato = 1 punto: i punti si accumulano sulla parte pagata, non sulla parte pagata con i buoni. Ogni 500 punti ricevi un buono da 10€. I buoni sono cumulabili tra loro, ogni 500 punti accumuli 10€. L'importo dei buoni è spendibile in una spesa unica o in diverse spese fino al raggiungimento del valore totale.\nIl saldo aggiornato te lo diciamo sempre in negozio. Grazie!`;
 }
 function waPhone(phone){
   let d=String(phone||'').replace(/\D/g,'');
@@ -419,7 +461,7 @@ if('BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.g
     }catch(e){msg('Fotocamera non disponibile: usa lettore barcode o ricerca manuale.',false)}
   };
 }
-loadSettings();previewPoints();
+loadSettings();updateOperation(false);
 </script>
 </body>
 </html>
