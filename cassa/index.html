@@ -230,7 +230,7 @@ function showCustomer(c){
 }
 async function openCustomer(code){const out=await api('get',{code});showCustomer(out.customer);msg('Cliente aperto: '+out.customer.name)}
 async function search(){
-  let q=$('query').value.trim();const codeMatch=q.toUpperCase().match(/MB-\d{4,}/);if(codeMatch)q=codeMatch[0];if(q.length<3)throw new Error('Scansiona il barcode o inserisci almeno 3 caratteri.');
+  let q=$('query').value.trim();const codeMatch=q.toUpperCase().match(/MB[-'’]\d{4,}/);if(codeMatch)q=codeMatch[0].replace(/['’]/,'-');if(q.length<3)throw new Error('Scansiona il barcode o inserisci almeno 3 caratteri.');
   const out=await api('search',{query:q});const box=$('results');box.innerHTML='';
   if(!out.results.length){msg('Nessun cliente trovato. Controlla codice/telefono o crea una nuova tessera.',false);return}
   if(out.results.length===1){await openCustomer(out.results[0].code);return}
