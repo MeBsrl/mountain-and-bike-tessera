@@ -47,7 +47,7 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 <label for="amount">Importo spesa (€)</label>
 <div class="row"><input id="amount" inputmode="decimal" placeholder="Es. 80,90"><button class="orange" id="addBtn">Aggiungi punti</button></div>
 <p class="hint" id="pointsPreview"></p>
-<div class="actions"><div><label for="redeemAmount">Buoni da usare (€, anche centesimi)</label><div class="row"><input id="redeemAmount" inputmode="decimal" placeholder="Importo buoni" aria-label="Importo buoni in euro e centesimi da usare"><button class="grey" id="redeemMaxBtn" type="button">Massimo</button></div><button class="green" id="redeemBtn" style="width:100%;margin-top:10px">Usa buoni</button></div><button class="grey" id="printBtn">Stampa tessera</button></div>
+<div class="actions"><div><label for="redeemAmount">Buoni da usare (€)</label><div class="row"><input id="redeemAmount" inputmode="decimal" placeholder="Importo buoni" aria-label="Importo buoni in euro da usare"><button class="grey" id="redeemMaxBtn" type="button">Massimo</button></div><button class="green" id="redeemBtn" style="width:100%;margin-top:10px">Usa buoni</button></div><button class="grey" id="printBtn">Stampa tessera</button></div>
 <p class="hint" id="redeemHint">Inserisci prima la spesa: la cassa propone il massimo usabile.</p>
 <div class="sendbox" id="sendBox">
 <h3 style="margin:0">Invia tessera al cliente</h3>
@@ -249,7 +249,7 @@ function showCustomer(c){
     'QR con solo negozio e codice tessera: il cliente fa uno screenshot o salva l’immagine ricevuta. Con la pagina cliente attiva, questo QR aprirà direttamente la sua tessera.';
   $('cMeta').innerHTML=`${esc(c.code)} · ${esc(c.phone||'')}${c.email?' · '+esc(c.email):''}<br>Iscritto a ${esc(c.shop||'—')}${c.joinedAt?' il '+fmtDate(c.joinedAt):''}`;
   $('cBalance').textContent=c.balance;
-  $('cVoucher').textContent=c.balance>0?`Saldo buoni: ${fmtEuro(c.balance/50)} da spendere, anche con i centesimi`:'Nessun punto disponibile';
+  $('cVoucher').textContent=c.balance>0?`Saldo buoni: ${fmtEuro(c.balance/50)} da spendere`:'Nessun punto disponibile';
   $('progress').style.width=((c.balance%50)/50*100)+'%';
   $('expiry').textContent=c.nextExpiry?`Prossima scadenza: ${c.expiringPoints} punti il ${fmtDate(c.nextExpiry)}.`:'Nessun punto in scadenza.';
   $('history').innerHTML=c.history&&c.history.length?`<table><thead><tr><th>Data</th><th>Tipo</th><th>Importo</th><th>Punti</th><th>Negozio</th></tr></thead><tbody>${c.history.map(h=>`<tr><td>${fmtDate(h.date)}</td><td>${esc(h.type)}</td><td>${h.amount?Number(h.amount).toLocaleString('it-IT',{style:'currency',currency:'EUR'}):'—'}</td><td class="${h.points>0?'pos':'neg'}">${h.points>0?'+':''}${h.points}</td><td>${esc(h.shop||'')}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">Nessun movimento.</p>';
