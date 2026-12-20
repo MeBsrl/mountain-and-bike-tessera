@@ -28,18 +28,6 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 <main class="wrap">
 <header><h1>Tessera Punti — Cassa</h1><p>Mountain and Bike · 1 € = 1 punto · 500 punti = buono 10 €</p></header>
 
-<section class="card" id="setupCard">
-<h2>Collegamento cassa</h2>
-<div class="warn"><b>Prima volta:</b> incolla URL Apps Script e token segreto. Restano solo in questo browser cassa. Non inviarli ai clienti e non pubblicare il file configurato.</div>
-<label for="endpoint">URL Web App Apps Script</label><input id="endpoint" value="https://script.google.com/macros/s/AKfycbyUqdeXJEDdpVrYZPhPReYDolVyW41fvSNm7reb36TvtuQbfMoE2uWo4ALMmkMd6CQ8/exec" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
-<label for="token">Token segreto cassa</label><input id="token" type="password" autocomplete="off">
-<label for="pwaUrl">URL pagina tessera cliente (icona Home)</label><input id="pwaUrl" placeholder="https://mountain-and-bike.it/tessera/" autocomplete="off">
-<p class="hint">Indirizzo pubblico dove è caricata la pagina tessera cliente. Serve per creare il link personale da inviare su WhatsApp. Lascialo vuoto finché la pagina non è online.</p>
-<div class="grid"><div><label for="shop">Negozio</label><select id="shop"><option>Rovereto</option><option>Riva del Garda</option></select></div>
-<div><label for="operator">Operatore</label><input id="operator" placeholder="Nome dipendente"></div></div>
-<p><button class="black" id="saveSetup">Salva e verifica collegamento</button></p>
-<p class="hint" id="setupStatus"></p>
-</section>
 
 <section class="card">
 <h2>Apri cliente</h2>
@@ -93,6 +81,18 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 <p><button class="black" id="createBtn">Crea tessera</button></p>
 </details>
 </section>
+<section class="card" id="setupCard">
+<details><summary>Collegamento cassa (solo configurazione)</summary>
+<div class="warn"><b>Prima volta:</b> incolla URL Apps Script e token segreto. Restano solo in questo browser cassa. Non inviarli ai clienti e non pubblicare il file configurato.</div>
+<label for="endpoint">URL Web App Apps Script</label><input id="endpoint" value="https://script.google.com/macros/s/AKfycbyUqdeXJEDdpVrYZPhPReYDolVyW41fvSNm7reb36TvtuQbfMoE2uWo4ALMmkMd6CQ8/exec" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+<label for="token">Token segreto cassa</label><input id="token" type="password" autocomplete="off">
+<label for="pwaUrl">URL pagina tessera cliente (icona Home)</label><input id="pwaUrl" placeholder="https://mountain-and-bike.it/tessera/" autocomplete="off">
+<p class="hint">Indirizzo pubblico dove è caricata la pagina tessera cliente. Serve per creare il link personale da inviare su WhatsApp. Lascialo vuoto finché la pagina non è online.</p>
+<div class="grid"><div><label for="shop">Negozio</label><select id="shop"><option>Rovereto</option><option>Riva del Garda</option></select></div>
+<div><label for="operator">Operatore</label><input id="operator" placeholder="Nome dipendente"></div></div>
+<p><button class="black" id="saveSetup">Salva e verifica collegamento</button></p>
+<p class="hint" id="setupStatus"></p>
+</details></section>
 <section class="card hidden" id="print"></section>
 <dialog id="qrDialog"><h2>La tua tessera punti</h2><div id="qrLarge"></div><p id="qrCodeText" style="font-family:monospace;font-size:22px;letter-spacing:2px"></p><p class="hint">Inquadra il QR con la fotocamera: si apre la tua pagina tessera. Poi aggiungi l'icona alla schermata Home come spiegato nella pagina.</p><button class="black" id="qrClose">Chiudi</button></dialog>
 </main>
