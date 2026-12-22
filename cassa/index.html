@@ -76,23 +76,15 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 
 
 <div class="sendbox" id="bikeBox">
-<h3 style="margin:0">Bici cliente e riparazione</h3>
-<p class="hint">Dati collegati alla tessera: servono per richiami tagliando e avviso riparazione pronta. Se lasci vuoto il prossimo richiamo, la cassa lo propone a 12 mesi da ultima manutenzione o acquisto.</p>
+<h3 style="margin:0">Bici cliente</h3>
+<p class="hint">Inserisci solo tipo/modello bici e data di acquisto. Il richiamo tagliando è automatico a 11 mesi dall’acquisto e poi ogni anno nello stesso mese. Riparazioni e calendario restano nel gestionale interno.</p>
 <div class="grid">
-<div><label>Modello bici</label><input id="bikeModel" placeholder="Es. Cube Stereo Hybrid ONE44 Pro 800"></div>
+<div><label>Tipo/modello bici</label><input id="bikeModel" placeholder="Es. Cube Stereo Hybrid ONE44 Pro 800"></div>
 <div><label>Data acquisto bici</label><input id="bikePurchase" type="date"></div>
-<div><label>Ultima manutenzione</label><input id="bikeLastMaintenance" type="date"></div>
-<div><label>Prossimo richiamo/tagliando</label><input id="bikeNextRecall" type="date"></div>
 </div>
-<label>Note bici</label><input id="bikeNotes" placeholder="Taglia, telaio, uso, note utili" style="width:100%">
-<div class="grid">
-<div><label>Riparazione</label><input id="repairDescription" placeholder="Es. cambio catena e controllo freni"></div>
-<div><label>Stato riparazione</label><select id="repairStatus"><option value="">Nessuna</option><option>In lavorazione</option><option>Pronta</option><option>Consegnata</option></select></div>
-<div><label>Pronta il</label><input id="repairReadyDate" type="date"></div>
-<div><label>Note riparazione</label><input id="repairNotes" placeholder="Note per il cliente/operatore"></div>
-</div>
+<p class="hint" id="bikeRecallHint"></p>
 <label class="check"><input type="checkbox" id="optOut"> Non contattare più (STOP): esclude richiami e comunicazioni</label>
-<p><button class="black" id="saveBikeBtn">Salva bici e riparazione</button></p>
+<p><button class="black" id="saveBikeBtn">Salva bici</button></p>
 </div>
 
 <details open><summary>Saldo e storico</summary><div id="history"></div></details>
@@ -101,7 +93,7 @@ details{margin-top:16px}summary{font-weight:700;font-size:18px;cursor:pointer}.c
 
 <section class="card" id="remindersCard">
 <h2>Richiami oggi</h2>
-<p class="hint">Compleanni di oggi, tagliandi scaduti o in scadenza entro 14 giorni e riparazioni pronte. WhatsApp si apre in WhatsApp Web sul numero negozio con messaggio già scritto: controlla e premi invia tu. Nessun invio automatico.</p>
+<p class="hint">Compleanni di oggi e tagliandi annuali in scadenza entro 14 giorni (richiamo automatico a 11 mesi dall’acquisto, poi ogni anno). WhatsApp si apre in WhatsApp Web sul numero negozio con messaggio già scritto: controlla e premi invia tu. Nessun invio automatico.</p>
 <p><button class="orange" id="loadRemindersBtn">Carica richiami di oggi</button></p>
 <div id="remindersList"><p class="hint">Premi “Carica richiami di oggi”.</p></div>
 </section>
@@ -171,7 +163,7 @@ async function api(action,data={}){
   const s=settings();
   if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(s.endpoint))throw new Error('URL Apps Script mancante o non valido.');
   if(s.token.length<24)throw new Error('Token segreto mancante o troppo corto.');
-  if(['add','redeem','purchase','create','saveBikeRepair','logCommunication','useBirthdayVoucher'].includes(action)&&(!s.shop||!s.operator))throw new Error('Seleziona negozio e operatore.');
+  if(['add','redeem','purchase','create','saveBike','logCommunication','useBirthdayVoucher'].includes(action)&&(!s.shop||!s.operator))throw new Error('Seleziona negozio e operatore.');
   const res=await fetch(s.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:s.token,shop:s.shop,operator:s.operator,...data}),redirect:'follow'});
   if(!res.ok)throw new Error('Collegamento non riuscito ('+res.status+').');
   const out=await res.json();
@@ -535,7 +527,7 @@ if('BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.g
   };
 }
 
-// === v9 bici, richiami, comunicazioni assistite ===
+// === v11 bici semplice, richiami annuali, comunicazioni assistite ===
 function fmtDateIt(v){if(!v)return '';const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString('it-IT')}
 function birthdayVoucherAmountValue(){const raw=String($('birthdayPurchaseAmount').value||'').trim().replace(/\s/g,'').replace(',','.');return raw?Number(raw):NaN}
 function renderBirthdayVoucher(c){
@@ -560,25 +552,19 @@ function renderBirthdayVoucher(c){
     input.disabled=true;btn.disabled=true;btn.textContent='Da inviare';
   }
 }
-function fillBikeRepair(c){
-  const b=c.bike||{},r=c.repair||{};
+function fillBike(c){
+  const b=c.bike||{};
   $('bikeModel').value=b.model||'';$('bikePurchase').value=b.purchaseDate||'';
-  $('bikeLastMaintenance').value=b.lastMaintenance||'';$('bikeNextRecall').value=b.nextRecall||'';
-  $('bikeNotes').value=b.notes||'';$('repairDescription').value=r.description||'';
-  $('repairStatus').value=r.status||'';$('repairReadyDate').value=r.readyDate||'';
-  $('repairNotes').value=r.notes||'';$('optOut').checked=!!c.optOut;
+  $('bikeRecallHint').textContent=b.nextAnnualRecall?('Prossimo richiamo tagliando automatico: '+fmtDateIt(b.nextAnnualRecall)+'.'):'Inserisci la data di acquisto per attivare il richiamo tagliando automatico.';
+  $('optOut').checked=!!c.optOut;
 }
-const showCustomerBaseV9=showCustomer;
-showCustomer=function(c){showCustomerBaseV9(c);fillBikeRepair(c);renderBirthdayVoucher(c)};
+const showCustomerBaseV11=showCustomer;
+showCustomer=function(c){showCustomerBaseV11(c);fillBike(c);renderBirthdayVoucher(c)};
 $('saveBikeBtn').onclick=()=>run(async()=>{
   if(!customer)throw new Error('Apri prima un cliente.');
-  const out=await api('saveBikeRepair',{code:customer.code,optOut:$('optOut').checked,
-    bike:{model:$('bikeModel').value.trim(),purchaseDate:$('bikePurchase').value,
-      lastMaintenance:$('bikeLastMaintenance').value,nextRecall:$('bikeNextRecall').value,
-      notes:$('bikeNotes').value.trim()},
-    repair:{description:$('repairDescription').value.trim(),status:$('repairStatus').value,
-      readyDate:$('repairReadyDate').value,notes:$('repairNotes').value.trim()}});
-  showCustomer(out.customer);msg('Bici e riparazione salvate per '+out.customer.name+'.');
+  const out=await api('saveBike',{code:customer.code,optOut:$('optOut').checked,
+    bike:{model:$('bikeModel').value.trim(),purchaseDate:$('bikePurchase').value}});
+  showCustomer(out.customer);msg('Bici salvata per '+out.customer.name+'.');
 });
 $('birthdayPurchaseAmount').addEventListener('input',()=>{if(customer)renderBirthdayVoucher(customer)});
 $('useBirthdayVoucherBtn').onclick=()=>run(async()=>{
@@ -603,12 +589,28 @@ async function logCommunication(campaign,type,c,status,text){
   try{return await api('logCommunication',{campaignId:campaign,type,code:c.code,status,preview:text});}
   catch(e){msg('Stato invio non registrato: '+e.message,false);return null}
 }
+function isFirstAnnualRecall(c){
+  if(c&&typeof c.isFirstAnnualRecall==='boolean')return c.isFirstAnnualRecall;
+  if(c&&c.recallIndex!==null&&c.recallIndex!==undefined&&Number.isFinite(Number(c.recallIndex)))return Number(c.recallIndex)===0;
+  if(c&&c.recallYearNumber!==null&&c.recallYearNumber!==undefined&&Number.isFinite(Number(c.recallYearNumber)))return Number(c.recallYearNumber)===1;
+  const purchase=c&&c.bike&&c.bike.purchaseDate?new Date(c.bike.purchaseDate+'T12:00:00'):null;
+  const dueValue=(c&&c.dueDate)||(c&&c.bike&&c.bike.nextAnnualRecall)||'';
+  const due=dueValue?new Date(dueValue+'T12:00:00'):null;
+  if(purchase&&due&&!isNaN(purchase)&&!isNaN(due)){
+    const months=(due.getFullYear()-purchase.getFullYear())*12+(due.getMonth()-purchase.getMonth());
+    return months<=12;
+  }
+  return false;
+}
 function reminderText(kind,c){
   const name=firstName(c.name),bike=(c.bike&&c.bike.model)?c.bike.model:'la tua bici';
   if(kind==='birthday'){const expiry=new Date(Date.now()+10*86400000).toLocaleDateString('it-IT');return 'Ciao '+name+', tanti auguri di buon compleanno da Mountain and Bike! 🎂 Per festeggiare ti regaliamo 5 € di sconto su una spesa minima di 50 € in negozio. Presenta questo messaggio in cassa: il buono è valido 10 giorni, fino al '+expiry+'. Ti aspettiamo a Riva del Garda o Rovereto!'}
-  if(kind==='service')return 'Ciao '+name+', Ti ricordiamo di prenotare il tagliando periodico della tua bici.'+(bike&&bike!=='la tua bici'?' ('+bike+')':'')+' Vuoi che ti prenotiamo un appuntamento a Riva del Garda o Rovereto? Mountain and Bike';
-  const repair=(c.repair&&c.repair.description)?' ('+c.repair.description+')':'';
-  return 'Ciao '+name+', la tua riparazione'+repair+' è pronta in negozio. Puoi passare a ritirarla negli orari di apertura. Grazie! Mountain and Bike';
+  if(kind==='service'){
+    const bikeName=(bike&&bike!=='la tua bici')?bike:'bici';
+    if(isFirstAnnualRecall(c))return 'Ciao '+name+', è quasi passato un anno dall’acquisto della tua '+bikeName+'. Se vuoi, ti aspettiamo da Mountain and Bike per il tagliando annuale e un controllo completo. Prenota quando preferisci, ci pensiamo noi 🚲';
+    return 'Ciao '+name+', è tempo del tagliando annuale della tua '+bikeName+'. Se vuoi, ti aspettiamo da Mountain and Bike per un controllo completo. Prenota quando preferisci, ci pensiamo noi 🚲';
+  }
+  return '';
 }
 function reminderCampaign(kind){return 'richiamo-'+kind+'-'+new Date().toISOString().slice(0,10)}
 function renderReminderGroup(title,kind,items){
@@ -616,7 +618,7 @@ function renderReminderGroup(title,kind,items){
   return '<h3>'+esc(title)+' ('+items.length+')</h3>'+items.map((c,i)=>{
     const bv=c.birthdayVoucher||{};
     const detail=kind==='birthday'?(' · buono: '+(bv.status==='available'?'attivo fino al '+fmtDateIt(bv.expiresAt):bv.status==='used'?'già usato':bv.status==='expired'?'scaduto':'da inviare')):kind==='service'?(' · '+esc((c.bike&&c.bike.model)||'bici')+' · scadenza '+esc(c.dueDate||'')+(c.daysToDue<0?' ('+Math.abs(c.daysToDue)+' giorni fa)':c.daysToDue===0?' (oggi)':' (tra '+c.daysToDue+' giorni)')):
-      kind==='repair'?(' · '+esc((c.repair&&c.repair.description)||'riparazione pronta')):'';
+'';
     return '<div class="result" style="cursor:default"><b>'+esc(c.name)+'</b> · '+esc(c.code)+' · '+esc(c.phone||'')+detail+
       (c.reachable?'':'<br><span class="err">Non contattabile: consenso assente, STOP o telefono non valido.</span>')+
       '<div class="row" style="margin-top:10px"><button class="wa" data-reminder-wa="'+kind+':'+i+'" '+(c.reachable?'':'disabled data-keep-disabled="1"')+'>WhatsApp precompilato</button>'+
@@ -628,23 +630,22 @@ $('loadRemindersBtn').onclick=()=>run(async()=>{
   const out=await api('reminders');remindersData=out.reminders;
   $('remindersList').innerHTML=
     renderReminderGroup('Compleanni oggi — buono 5 € su spesa minima 50 €, valido 10 giorni','birthday',remindersData.birthdays)+
-    renderReminderGroup('Tagliandi/revisioni in scadenza','service',remindersData.serviceDue)+
-    renderReminderGroup('Riparazioni pronte','repair',remindersData.repairsReady);
+    renderReminderGroup('Tagliandi annuali in scadenza','service',remindersData.serviceDue);
   document.querySelectorAll('[data-reminder-wa]').forEach(btn=>btn.onclick=()=>{
     const [kind,idx]=btn.dataset.reminderWa.split(':');
-    const c=(kind==='birthday'?remindersData.birthdays:kind==='service'?remindersData.serviceDue:remindersData.repairsReady)[Number(idx)];
+    const c=(kind==='birthday'?remindersData.birthdays:remindersData.serviceDue)[Number(idx)];
     const text=reminderText(kind,c);
     if(waOpen(c,text)){logCommunication(reminderCampaign(kind),kind,c,'opened',text);msg('WhatsApp aperto per '+c.name+': controlla e invia, poi premi “Segna inviato”.')}
   });
   document.querySelectorAll('[data-reminder-sent]').forEach(btn=>btn.onclick=async()=>{
     const [kind,idx]=btn.dataset.reminderSent.split(':');
-    const c=(kind==='birthday'?remindersData.birthdays:kind==='service'?remindersData.serviceDue:remindersData.repairsReady)[Number(idx)];
+    const c=(kind==='birthday'?remindersData.birthdays:remindersData.serviceDue)[Number(idx)];
     const logged=await logCommunication(reminderCampaign(kind),kind,c,'sent',reminderText(kind,c));
     btn.textContent='Inviato ✓';btn.disabled=true;
     const bv=logged&&logged.communication&&logged.communication.birthdayVoucher;
     msg(kind==='birthday'&&bv?'Invio registrato per '+c.name+': buono compleanno attivo in cassa fino al '+fmtDateIt(bv.expiresAt)+'.':'Invio registrato per '+c.name+'.');
   });
-  msg('Richiami caricati: '+remindersData.counts.birthdays+' compleanni, '+remindersData.counts.serviceDue+' tagliandi, '+remindersData.counts.repairsReady+' riparazioni pronte.');
+  msg('Richiami caricati: '+remindersData.counts.birthdays+' compleanni, '+remindersData.counts.serviceDue+' tagliandi annuali.');
 });
 const bulkPresets={
   personalizzata:'Ciao {nome}, ',
